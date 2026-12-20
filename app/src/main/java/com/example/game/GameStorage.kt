@@ -208,6 +208,7 @@ class GameStorage(
         put("placedBlocks", encodePositions(cp.placedBlocks))
         put("towers", encodeTowers(cp.towers))
         put("bonusPaidWaves", encodeIntSet(cp.bonusPaidWaves))
+        put("undoStack", encodeUndoStack(cp.undoStack))
         put("enemyQueue", JSONArray().apply {
             cp.enemyQueue.forEach { e ->
                 put(JSONObject().apply {
@@ -247,6 +248,7 @@ class GameStorage(
             towers = decodeTowers(obj.optJSONArray("towers")),
             enemyQueue = queue,
             bonusPaidWaves = decodeIntSet(obj.optJSONArray("bonusPaidWaves")),
+            undoStack = decodeUndoStack(obj.optJSONArray("undoStack")),
         )
     }
 

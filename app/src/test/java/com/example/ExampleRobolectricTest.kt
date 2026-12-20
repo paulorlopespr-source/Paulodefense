@@ -50,5 +50,10 @@ class ExampleRobolectricTest {
         assertEquals(1, restored.towers.size)
         assertEquals(TowerUpgrade.SLOW, restored.towers.first().upgrade)
         assertTrue(restored.activePath.size > 8)
+        assertEquals(state.checkpoint!!.undoStack, restored.undoStack)
+        val retriedAfterLoad = GameEngine.retryWave(restored, config)
+        val changedPlan = GameEngine.undoLastAction(retriedAfterLoad, config)
+        assertEquals(null, changedPlan.towers.single().upgrade)
+        assertEquals(restored.coins + config.slowUpgradeCost, changedPlan.coins)
     }
 }

@@ -117,6 +117,7 @@ data class WaveCheckpoint(
     val towers: List<Tower>,
     val enemyQueue: List<EnemySpec>,
     val bonusPaidWaves: Set<Int>,
+    val undoStack: List<UndoAction> = emptyList(),
 )
 
 @Immutable

@@ -240,6 +240,41 @@ class GameEngineTest {
     }
 
     @Test
+    fun `repetir permite trocar a estrategia sem duplicar recursos`() {
+        val block = GridPos(3, 2)
+        val tower = GridPos(1, 1)
+        val initial = GameEngine.createInitialState(config)
+        var planning = GameEngine.placeBlock(initial, block, config)
+        planning = GameEngine.buildTower(planning, tower, config)
+        planning = GameEngine.upgradeTower(planning, tower, TowerUpgrade.DAMAGE, config)
+
+        var state = GameEngine.retryWave(GameEngine.startWave(planning, config), config)
+        assertEquals(planning.undoStack, state.undoStack)
+        assertEquals(planning.coins, state.coins)
+        assertEquals(planning.blocksRemaining, state.blocksRemaining)
+
+        state = GameEngine.undoLastAction(state, config)
+        assertNull(state.towers.single().upgrade)
+        assertEquals(initial.coins - config.towerCostCoins, state.coins)
+        state = GameEngine.undoLastAction(state, config)
+        assertTrue(state.towers.isEmpty())
+        assertEquals(initial.coins, state.coins)
+        state = GameEngine.undoLastAction(state, config)
+        assertEquals(initial.activePath, state.activePath)
+        assertEquals(initial.blocksRemaining, state.blocksRemaining)
+        assertFalse(state.canUndo)
+        assertEquals(state, GameEngine.undoLastAction(state, config))
+
+        val alternate = GridPos(2, 2)
+        state = GameEngine.placeBlock(state, alternate, config)
+        state = GameEngine.retryWave(GameEngine.startWave(state, config), config)
+        assertEquals(setOf(alternate), state.placedBlocks)
+        state = GameEngine.undoLastAction(state, config)
+        assertEquals(initial.blocksRemaining, state.blocksRemaining)
+        assertEquals(initial.coins, state.coins)
+    }
+
+    @Test
     fun `duas estrategias iniciais e duas rotas diferentes vencem a fase de 6 ondas`() {
         // Estratégia 1: 2 torres básicas + rota inferior (curva por baixo das colunas 2..6)
         var bottomState = GameEngine.createInitialState(config)

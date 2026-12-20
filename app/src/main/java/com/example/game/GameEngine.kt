@@ -291,6 +291,7 @@ object GameEngine {
             towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) },
             enemyQueue = queue,
             bonusPaidWaves = state.bonusPaidWaves,
+            undoStack = state.undoStack,
         )
 
         val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) }
@@ -337,7 +338,7 @@ object GameEngine {
             towers = restoredTowers,
             activePath = path,
             selection = TileSelection.None,
-            undoStack = emptyList(),
+            undoStack = cp.undoStack,
             pendingEnemies = emptyList(),
             totalWaveEnemies = 0,
             activeEnemies = emptyList(),
