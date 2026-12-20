@@ -1,0 +1,54 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.game.GameConfig
+import com.example.game.GameEngine
+import com.example.game.GamePhase
+import com.example.game.GameStorage
+import com.example.game.GridPos
+import com.example.game.TowerUpgrade
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ExampleRobolectricTest {
+
+    @Test
+    fun `nome do aplicativo em portugues`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertEquals("Rota Defesa", appName)
+    }
+
+    @Test
+    fun `persistencia local salva e restaura estado e checkpoint no aparelho`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = GameConfig()
+        val storage = GameStorage(context, config)
+        storage.clear()
+
+        var state = GameEngine.createInitialState(config)
+        state = GameEngine.placeBlock(state, GridPos(3, 2), config)
+        state = GameEngine.buildTower(state, GridPos(1, 1), config)
+        state = GameEngine.upgradeTower(state, GridPos(1, 1), TowerUpgrade.SLOW, config)
+        state = GameEngine.startWave(state, config)
+
+        storage.save(state)
+        val restored = storage.load()
+        assertNotNull(restored)
+        assertEquals(GamePhase.PLANNING, restored!!.phase)
+        assertEquals(state.checkpoint!!.coins, restored.coins)
+        assertEquals(state.checkpoint!!.blocksRemaining, restored.blocksRemaining)
+        assertEquals(state.checkpoint!!.placedBlocks, restored.placedBlocks)
+        assertEquals(1, restored.towers.size)
+        assertEquals(TowerUpgrade.SLOW, restored.towers.first().upgrade)
+        assertTrue(restored.activePath.size > 8)
+    }
+}

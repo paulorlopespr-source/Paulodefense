@@ -1,0 +1,712 @@
+package com.example.game
+
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.max
+
+/**
+ * Motor puro de regras e simulação em Kotlin (sem dependência de Android).
+ * Todas as transições são imutáveis, previsíveis e testáveis diretamente por JUnit.
+ */
+object GameEngine {
+
+    fun createInitialState(config: GameConfig = GameConfig()): GameState {
+        val initialPath = Pathfinder.findShortestPath(config, emptySet()).orEmpty()
+        return GameState(
+            phase = GamePhase.PLANNING,
+            waveNumber = 1,
+            coins = config.startingCoins,
+            blocksRemaining = config.startingBlocks,
+            coreHp = config.startingCoreHp,
+            maxCoreHp = config.startingCoreHp,
+            placedBlocks = emptySet(),
+            towers = emptyList(),
+            activePath = initialPath,
+            selection = TileSelection.None,
+            undoStack = emptyList(),
+            checkpoint = null,
+            bestWaveReached = 1,
+            statusMessage = "Toque numa casa para testar um bloco ou num espaço de torre.",
+        )
+    }
+
+    fun selectTile(
+        state: GameState,
+        pos: GridPos,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (!config.isInside(pos)) return state
+
+        // Durante a onda o tabuleiro não pode ser editado; apenas permite ver alcance da torre.
+        if (state.phase == GamePhase.WAVE_RUNNING) {
+            return if (pos in config.towerSlots && state.towers.any { it.pos == pos }) {
+                state.copy(selection = TileSelection.TowerSlot(pos))
+            } else {
+                state.copy(
+                    selection = TileSelection.None,
+                    statusMessage = "Tabuleiro bloqueado durante a onda.",
+                )
+            }
+        }
+
+        if (state.phase != GamePhase.PLANNING) return state
+
+        if (pos in config.towerSlots) {
+            return state.copy(
+                selection = TileSelection.TowerSlot(pos),
+                statusMessage = null,
+            )
+        }
+
+        if (pos == config.entry || pos == config.core) {
+            return state.copy(
+                selection = TileSelection.None,
+                statusMessage = if (pos == config.entry) "Entrada dos inimigos." else "Núcleo da base.",
+            )
+        }
+
+        if (pos in state.placedBlocks) {
+            return state.copy(
+                selection = TileSelection.None,
+                statusMessage = "Bloco já colocado. Use Desfazer para remover peças do turno.",
+            )
+        }
+
+        // Segundo toque na mesma casa já pré-visualizada e válida coloca o bloco imediatamente.
+        val currentSelection = state.selection
+        if (currentSelection is TileSelection.BlockPreview &&
+            currentSelection.preview.pos == pos &&
+            currentSelection.preview.isValid
+        ) {
+            return placeBlock(state, pos, config)
+        }
+
+        val preview = Pathfinder.previewBlockPlacement(
+            pos = pos,
+            currentBlocks = state.placedBlocks,
+            currentPath = state.activePath,
+            config = config,
+        )
+        return state.copy(
+            selection = TileSelection.BlockPreview(preview),
+            statusMessage = preview.invalidReason,
+        )
+    }
+
+    fun clearSelection(state: GameState): GameState =
+        state.copy(selection = TileSelection.None, statusMessage = null)
+
+    fun placeBlock(
+        state: GameState,
+        pos: GridPos,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (state.phase != GamePhase.PLANNING) {
+            return state.copy(statusMessage = "Aguarde a fase de planejamento.")
+        }
+        val preview = Pathfinder.previewBlockPlacement(
+            pos = pos,
+            currentBlocks = state.placedBlocks,
+            currentPath = state.activePath,
+            config = config,
+        )
+        if (!preview.isValid) {
+            return state.copy(
+                selection = TileSelection.BlockPreview(preview),
+                statusMessage = preview.invalidReason,
+            )
+        }
+        if (state.blocksRemaining <= 0) {
+            return state.copy(
+                selection = TileSelection.BlockPreview(preview),
+                statusMessage = "Sem blocos disponíveis neste turno.",
+            )
+        }
+
+        val newBlocks = state.placedBlocks + pos
+        return state.copy(
+            placedBlocks = newBlocks,
+            blocksRemaining = state.blocksRemaining - 1,
+            activePath = preview.previewPath,
+            undoStack = state.undoStack + UndoAction.PlaceBlock(pos),
+            selection = TileSelection.None,
+            statusMessage = if (preview.lengthDelta > 0) {
+                "Bloco colocado. Rota +${preview.lengthDelta} casas."
+            } else {
+                "Bloco colocado."
+            },
+        )
+    }
+
+    fun buildTower(
+        state: GameState,
+        pos: GridPos,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (state.phase != GamePhase.PLANNING) {
+            return state.copy(statusMessage = "Não é possível construir durante a onda.")
+        }
+        if (pos !in config.towerSlots) {
+            return state.copy(statusMessage = "Torres só podem ir em espaços próprios.")
+        }
+        if (state.towers.any { it.pos == pos }) {
+            return state.copy(statusMessage = "Este espaço já tem uma torre.")
+        }
+        if (state.coins < config.towerCostCoins) {
+            return state.copy(statusMessage = "Moedas insuficientes (${config.towerCostCoins} necessárias).")
+        }
+
+        val tower = Tower(
+            id = "t_${state.nextTowerId}",
+            pos = pos,
+            upgrade = null,
+        )
+        return state.copy(
+            coins = state.coins - config.towerCostCoins,
+            towers = state.towers + tower,
+            nextTowerId = state.nextTowerId + 1,
+            undoStack = state.undoStack + UndoAction.PlaceTower(pos, config.towerCostCoins),
+            selection = TileSelection.TowerSlot(pos),
+            statusMessage = "Torre básica construída.",
+        )
+    }
+
+    fun upgradeTower(
+        state: GameState,
+        pos: GridPos,
+        upgrade: TowerUpgrade,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (state.phase != GamePhase.PLANNING) {
+            return state.copy(statusMessage = "Não é possível melhorar durante a onda.")
+        }
+        val tower = state.towers.firstOrNull { it.pos == pos }
+            ?: return state.copy(statusMessage = "Selecione uma torre existente.")
+
+        if (tower.upgrade != null) {
+            return state.copy(statusMessage = "Esta torre já escolheu uma melhoria.")
+        }
+
+        val spec = config.upgradeConfig(upgrade)
+        if (state.coins < spec.costCoins) {
+            return state.copy(statusMessage = "Moedas insuficientes (${spec.costCoins} necessárias).")
+        }
+
+        val updatedTowers = state.towers.map {
+            if (it.pos == pos) it.copy(upgrade = upgrade) else it
+        }
+        val hasReinforcement = updatedTowers.any { it.upgrade == TowerUpgrade.REINFORCEMENT }
+
+        return state.copy(
+            coins = state.coins - spec.costCoins,
+            towers = updatedTowers,
+            undoStack = state.undoStack + UndoAction.UpgradeTower(pos, upgrade, spec.costCoins),
+            reinforcementChargeAvailable = hasReinforcement,
+            selection = TileSelection.TowerSlot(pos),
+            statusMessage = "Melhoria ${spec.label} aplicada.",
+        )
+    }
+
+    fun undoLastAction(
+        state: GameState,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (state.phase != GamePhase.PLANNING || state.undoStack.isEmpty()) {
+            return state
+        }
+
+        val action = state.undoStack.last()
+        val remainingUndo = state.undoStack.dropLast(1)
+
+        return when (action) {
+            is UndoAction.PlaceBlock -> {
+                val updatedBlocks = state.placedBlocks - action.pos
+                val updatedPath = Pathfinder.findShortestPath(config, updatedBlocks).orEmpty()
+                state.copy(
+                    placedBlocks = updatedBlocks,
+                    blocksRemaining = state.blocksRemaining + 1,
+                    activePath = updatedPath,
+                    undoStack = remainingUndo,
+                    selection = TileSelection.None,
+                    statusMessage = "Bloco desfeito (+1 bloco devolvido).",
+                )
+            }
+            is UndoAction.PlaceTower -> {
+                val updatedTowers = state.towers.filterNot { it.pos == action.pos }
+                state.copy(
+                    towers = updatedTowers,
+                    coins = state.coins + action.costCoins,
+                    undoStack = remainingUndo,
+                    selection = TileSelection.TowerSlot(action.pos),
+                    reinforcementChargeAvailable = updatedTowers.any { it.upgrade == TowerUpgrade.REINFORCEMENT },
+                    statusMessage = "Compra desfeita (+${action.costCoins} moedas).",
+                )
+            }
+            is UndoAction.UpgradeTower -> {
+                val updatedTowers = state.towers.map {
+                    if (it.pos == action.pos) it.copy(upgrade = null) else it
+                }
+                state.copy(
+                    towers = updatedTowers,
+                    coins = state.coins + action.costCoins,
+                    undoStack = remainingUndo,
+                    selection = TileSelection.TowerSlot(action.pos),
+                    reinforcementChargeAvailable = updatedTowers.any { it.upgrade == TowerUpgrade.REINFORCEMENT },
+                    statusMessage = "Melhoria desfeita (+${action.costCoins} moedas).",
+                )
+            }
+        }
+    }
+
+    fun buildWaveQueue(waveConfig: WaveConfig, config: GameConfig): List<EnemySpec> =
+        (1..waveConfig.enemyCount).map { index ->
+            EnemySpec(
+                id = "w${waveConfig.waveNumber}_e$index",
+                maxHp = waveConfig.enemyHp,
+                speedCellsPerSec = waveConfig.enemySpeedCellsPerSec,
+                coreDamage = waveConfig.coreDamage,
+                rewardCoins = config.killRewardCoins,
+            )
+        }
+
+    fun startWave(
+        state: GameState,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (state.phase != GamePhase.PLANNING) return state
+
+        val path = Pathfinder.findShortestPath(config, state.placedBlocks)
+            ?: return state.copy(statusMessage = "Rota inválida! Libere passagem até o núcleo.")
+
+        val waveConfig = config.waveFor(state.waveNumber)
+        val queue = buildWaveQueue(waveConfig, config)
+
+        // Salva ponto de retorno exato antes de iniciar a tentativa desta onda.
+        val checkpoint = WaveCheckpoint(
+            waveNumber = state.waveNumber,
+            coins = state.coins,
+            blocksRemaining = state.blocksRemaining,
+            coreHp = state.coreHp,
+            placedBlocks = state.placedBlocks,
+            towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) },
+            enemyQueue = queue,
+            bonusPaidWaves = state.bonusPaidWaves,
+        )
+
+        val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) }
+
+        return state.copy(
+            phase = GamePhase.WAVE_RUNNING,
+            activePath = path,
+            selection = TileSelection.None,
+            undoStack = emptyList(),
+            checkpoint = checkpoint,
+            towers = resetTowers,
+            pendingEnemies = queue,
+            totalWaveEnemies = queue.size,
+            activeEnemies = emptyList(),
+            projectiles = emptyList(),
+            notices = emptyList(),
+            spawnTimerSec = 0f, // Primeiro inimigo entra imediatamente
+            paidEnemyIds = emptySet(),
+            waveDefeatedCount = 0,
+            waveLeakedCount = 0,
+            waveKillCoinsEarned = 0,
+            reinforcementChargeAvailable = resetTowers.any { it.upgrade == TowerUpgrade.REINFORCEMENT },
+            reinforcementUsedThisWave = false,
+            lastWaveSummary = null,
+            statusMessage = null,
+        )
+    }
+
+    fun retryWave(
+        state: GameState,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        val cp = state.checkpoint ?: return state
+        val path = Pathfinder.findShortestPath(config, cp.placedBlocks).orEmpty()
+        val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) }
+
+        return state.copy(
+            phase = GamePhase.PLANNING,
+            waveNumber = cp.waveNumber,
+            coins = cp.coins,
+            blocksRemaining = cp.blocksRemaining,
+            coreHp = cp.coreHp,
+            placedBlocks = cp.placedBlocks,
+            towers = restoredTowers,
+            activePath = path,
+            selection = TileSelection.None,
+            undoStack = emptyList(),
+            pendingEnemies = emptyList(),
+            totalWaveEnemies = 0,
+            activeEnemies = emptyList(),
+            projectiles = emptyList(),
+            notices = emptyList(),
+            spawnTimerSec = 0f,
+            paidEnemyIds = emptySet(),
+            bonusPaidWaves = cp.bonusPaidWaves,
+            waveDefeatedCount = 0,
+            waveLeakedCount = 0,
+            waveKillCoinsEarned = 0,
+            reinforcementChargeAvailable = restoredTowers.any { it.upgrade == TowerUpgrade.REINFORCEMENT },
+            reinforcementUsedThisWave = false,
+            lastWaveSummary = null,
+            statusMessage = "Onda ${cp.waveNumber} restaurada ao ponto de retorno.",
+        )
+    }
+
+    fun advanceToNextWave(
+        state: GameState,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (state.phase != GamePhase.WAVE_CLEAR) return state
+
+        val nextWave = state.waveNumber + 1
+        if (nextWave > config.totalWaves) {
+            return state.copy(
+                phase = GamePhase.VICTORY,
+                statusMessage = null,
+            )
+        }
+
+        val hasReinforcement = state.towers.any { it.upgrade == TowerUpgrade.REINFORCEMENT }
+        return state.copy(
+            phase = GamePhase.PLANNING,
+            waveNumber = nextWave,
+            blocksRemaining = state.blocksRemaining + config.blocksPerTurn,
+            selection = TileSelection.None,
+            undoStack = emptyList(),
+            pendingEnemies = emptyList(),
+            activeEnemies = emptyList(),
+            projectiles = emptyList(),
+            notices = emptyList(),
+            paidEnemyIds = emptySet(),
+            waveDefeatedCount = 0,
+            waveLeakedCount = 0,
+            waveKillCoinsEarned = 0,
+            reinforcementChargeAvailable = hasReinforcement,
+            reinforcementUsedThisWave = false,
+            lastWaveSummary = null,
+            bestWaveReached = max(state.bestWaveReached, nextWave),
+            statusMessage = "Onda $nextWave: +${config.blocksPerTurn} bloco entregue.",
+        )
+    }
+
+    fun toggleSpeed(state: GameState): GameState =
+        state.copy(isFastSpeed = !state.isFastSpeed)
+
+    fun stepSimulation(
+        state: GameState,
+        rawDtSec: Float,
+        config: GameConfig = GameConfig(),
+    ): GameState {
+        if (state.phase != GamePhase.WAVE_RUNNING) return state
+        val dt = rawDtSec.coerceIn(0f, 0.05f) *
+            if (state.isFastSpeed) config.fastSpeedMultiplier else config.normalSpeedMultiplier
+        if (dt <= 0f) return state
+
+        val path = state.activePath
+        if (path.size < 2) return state
+        val maxProgress = (path.size - 1).toFloat()
+        val waveConfig = config.waveFor(state.waveNumber)
+
+        var coins = state.coins
+        var coreHp = state.coreHp
+        var spawnTimer = state.spawnTimerSec - dt
+        val pending = state.pendingEnemies.toMutableList()
+        val enemies = state.activeEnemies.toMutableList()
+        val paidIds = state.paidEnemyIds.toMutableSet()
+        var defeatedCount = state.waveDefeatedCount
+        var leakedCount = state.waveLeakedCount
+        var killCoinsEarned = state.waveKillCoinsEarned
+        var reinforcementAvailable = state.reinforcementChargeAvailable
+        var reinforcementUsed = state.reinforcementUsedThisWave
+        var nextNoticeId = state.nextNoticeId
+        var nextProjectileId = state.nextProjectileId
+
+        val notices = state.notices
+            .map { it.copy(ageSec = it.ageSec + dt) }
+            .filter { it.ageSec < it.durationSec }
+            .toMutableList()
+
+        val projectiles = state.projectiles
+            .map { it.copy(progress = it.progress + dt * 6.5f) }
+            .filter { it.progress < 1f }
+            .toMutableList()
+
+        // 1. Entrada de inimigos na ordem exata da fila salva no checkpoint
+        if (pending.isNotEmpty() && spawnTimer <= 0f) {
+            val spec = pending.removeAt(0)
+            enemies.add(
+                ActiveEnemy(
+                    id = spec.id,
+                    maxHp = spec.maxHp,
+                    hp = spec.maxHp,
+                    speedCellsPerSec = spec.speedCellsPerSec,
+                    coreDamage = spec.coreDamage,
+                    rewardCoins = spec.rewardCoins,
+                    pathProgress = 0f,
+                )
+            )
+            spawnTimer = waveConfig.spawnIntervalSec
+        }
+
+        // 2. Movimento ao longo de activePath (respeitando Lentidão sem acumular intensidade)
+        val remainingAfterMove = ArrayList<ActiveEnemy>(enemies.size)
+        for (enemy in enemies) {
+            val speedFactor = if (enemy.slowRemainingSec > 0f) config.slowSpeedMultiplier else 1f
+            val nextProgress = enemy.pathProgress + enemy.speedCellsPerSec * speedFactor * dt
+            val nextSlow = (enemy.slowRemainingSec - dt).coerceAtLeast(0f)
+            val nextFlash = (enemy.hitFlashSec - dt).coerceAtLeast(0f)
+
+            if (nextProgress >= maxProgress) {
+                // Chegou ao núcleo: não rende recompensa em moedas!
+                leakedCount += 1
+                val reduction = if (reinforcementAvailable) {
+                    reinforcementAvailable = false
+                    reinforcementUsed = true
+                    config.reinforcementCoreDamageReduction
+                } else {
+                    0
+                }
+                val damageTaken = (enemy.coreDamage - reduction).coerceAtLeast(0)
+                coreHp = (coreHp - damageTaken).coerceAtLeast(0)
+
+                val corePos = config.core
+                if (reduction > 0) {
+                    notices.add(
+                        FloatingNotice(
+                            id = nextNoticeId++,
+                            text = "Reforço -1",
+                            col = corePos.col.toFloat(),
+                            row = corePos.row.toFloat() - 0.3f,
+                            kind = NoticeKind.SHIELD,
+                            durationSec = 1.2f,
+                        )
+                    )
+                } else {
+                    notices.add(
+                        FloatingNotice(
+                            id = nextNoticeId++,
+                            text = "-$damageTaken vida",
+                            col = corePos.col.toFloat(),
+                            row = corePos.row.toFloat() - 0.3f,
+                            kind = NoticeKind.LEAK,
+                            durationSec = 1.0f,
+                        )
+                    )
+                }
+            } else {
+                remainingAfterMove.add(
+                    enemy.copy(
+                        pathProgress = nextProgress,
+                        slowRemainingSec = nextSlow,
+                        hitFlashSec = nextFlash,
+                    )
+                )
+            }
+        }
+
+        // 3. Disparo automático das torres
+        val updatedTowers = state.towers.map { tower ->
+            var cooldown = (tower.cooldownSec - dt).coerceAtLeast(0f)
+            var angle = tower.aimAngleDeg
+            var pulse = (tower.firePulse - dt * 5f).coerceAtLeast(0f)
+
+            if (cooldown <= 0f && remainingAfterMove.isNotEmpty()) {
+                val targetIndex = findTargetIndex(tower, remainingAfterMove, path, config.towerRangeCells)
+                if (targetIndex != null) {
+                    val target = remainingAfterMove[targetIndex]
+                    val (tx, ty) = positionAlongPath(path, target.pathProgress)
+                    angle = Math.toDegrees(
+                        atan2((ty - tower.pos.row).toDouble(), (tx - tower.pos.col).toDouble())
+                    ).toFloat()
+
+                    val damage = if (tower.upgrade == TowerUpgrade.DAMAGE) {
+                        config.towerBaseDamage * config.damageUpgradeMultiplier
+                    } else {
+                        config.towerBaseDamage
+                    }
+
+                    val newHp = target.hp - damage
+                    // Lentidão: renova duração sem acumular intensidade (sempre 1.0s em 75% vel.)
+                    val newSlow = if (tower.upgrade == TowerUpgrade.SLOW) {
+                        config.slowDurationSec
+                    } else {
+                        target.slowRemainingSec
+                    }
+
+                    projectiles.add(
+                        Projectile(
+                            id = "p_${nextProjectileId++}",
+                            fromCol = tower.pos.col.toFloat(),
+                            fromRow = tower.pos.row.toFloat(),
+                            toCol = tx,
+                            toRow = ty,
+                            upgrade = tower.upgrade,
+                        )
+                    )
+
+                    if (newHp <= 0f) {
+                        remainingAfterMove.removeAt(targetIndex)
+                        // Recompensa por inimigo paga estritamente uma única vez.
+                        if (paidIds.add(target.id)) {
+                            coins += target.rewardCoins
+                            killCoinsEarned += target.rewardCoins
+                            defeatedCount += 1
+                            notices.add(
+                                FloatingNotice(
+                                    id = nextNoticeId++,
+                                    text = "+${target.rewardCoins}",
+                                    col = tx,
+                                    row = ty - 0.2f,
+                                    kind = NoticeKind.COIN,
+                                    durationSec = 0.85f,
+                                )
+                            )
+                        }
+                    } else {
+                        remainingAfterMove[targetIndex] = target.copy(
+                            hp = newHp,
+                            slowRemainingSec = newSlow,
+                            hitFlashSec = 0.14f,
+                        )
+                    }
+
+                    cooldown = config.towerFireIntervalSec
+                    pulse = 1f
+                }
+            }
+
+            tower.copy(
+                aimAngleDeg = angle,
+                cooldownSec = cooldown,
+                firePulse = pulse,
+            )
+        }
+
+        // 4. Derrota se a vida do núcleo chegou a 0
+        if (coreHp <= 0) {
+            return state.copy(
+                phase = GamePhase.DEFEAT,
+                coins = coins,
+                coreHp = 0,
+                towers = updatedTowers,
+                pendingEnemies = pending,
+                activeEnemies = remainingAfterMove,
+                projectiles = projectiles,
+                notices = notices,
+                spawnTimerSec = spawnTimer,
+                paidEnemyIds = paidIds,
+                waveDefeatedCount = defeatedCount,
+                waveLeakedCount = leakedCount,
+                waveKillCoinsEarned = killCoinsEarned,
+                reinforcementChargeAvailable = reinforcementAvailable,
+                reinforcementUsedThisWave = reinforcementUsed,
+                nextNoticeId = nextNoticeId,
+                nextProjectileId = nextProjectileId,
+                elapsedTimeSec = state.elapsedTimeSec + dt,
+            )
+        }
+
+        // 5. Conclusão da onda: bônus pago uma única vez por número de onda
+        if (pending.isEmpty() && remainingAfterMove.isEmpty()) {
+            val bonusPaidWaves = state.bonusPaidWaves.toMutableSet()
+            val bonusEarned = if (bonusPaidWaves.add(state.waveNumber)) {
+                config.waveClearBonusCoins
+            } else {
+                0
+            }
+            coins += bonusEarned
+            val isFinalWave = state.waveNumber >= config.totalWaves
+            val summary = WaveSummary(
+                waveNumber = state.waveNumber,
+                defeatedCount = defeatedCount,
+                leakedCount = leakedCount,
+                killCoinsEarned = killCoinsEarned,
+                waveBonusEarned = bonusEarned,
+                blocksGrantedNext = if (isFinalWave) 0 else config.blocksPerTurn,
+                reinforcementUsed = reinforcementUsed,
+            )
+            return state.copy(
+                phase = if (isFinalWave) GamePhase.VICTORY else GamePhase.WAVE_CLEAR,
+                coins = coins,
+                coreHp = coreHp,
+                towers = updatedTowers,
+                pendingEnemies = emptyList(),
+                activeEnemies = emptyList(),
+                projectiles = projectiles,
+                notices = notices,
+                spawnTimerSec = 0f,
+                paidEnemyIds = paidIds,
+                bonusPaidWaves = bonusPaidWaves,
+                waveDefeatedCount = defeatedCount,
+                waveLeakedCount = leakedCount,
+                waveKillCoinsEarned = killCoinsEarned,
+                reinforcementChargeAvailable = reinforcementAvailable,
+                reinforcementUsedThisWave = reinforcementUsed,
+                lastWaveSummary = summary,
+                bestWaveReached = max(state.bestWaveReached, if (isFinalWave) config.totalWaves else state.waveNumber + 1),
+                nextNoticeId = nextNoticeId,
+                nextProjectileId = nextProjectileId,
+                elapsedTimeSec = state.elapsedTimeSec + dt,
+            )
+        }
+
+        return state.copy(
+            coins = coins,
+            coreHp = coreHp,
+            towers = updatedTowers,
+            pendingEnemies = pending,
+            activeEnemies = remainingAfterMove,
+            projectiles = projectiles,
+            notices = notices,
+            spawnTimerSec = spawnTimer,
+            paidEnemyIds = paidIds,
+            waveDefeatedCount = defeatedCount,
+            waveLeakedCount = leakedCount,
+            waveKillCoinsEarned = killCoinsEarned,
+            reinforcementChargeAvailable = reinforcementAvailable,
+            reinforcementUsedThisWave = reinforcementUsed,
+            nextNoticeId = nextNoticeId,
+            nextProjectileId = nextProjectileId,
+            elapsedTimeSec = state.elapsedTimeSec + dt,
+        )
+    }
+
+    /**
+     * Interpolação linear exata entre o centro de uma casa e a próxima.
+     * Garante que os inimigos caminhem exatamente sobre a linha de prévia.
+     */
+    fun positionAlongPath(path: List<GridPos>, progress: Float): Pair<Float, Float> {
+        if (path.isEmpty()) return 0f to 0f
+        if (path.size == 1) return path[0].col.toFloat() to path[0].row.toFloat()
+        val clamped = progress.coerceIn(0f, (path.size - 1).toFloat())
+        val idx = clamped.toInt().coerceAtMost(path.size - 2)
+        val frac = clamped - idx
+        val a = path[idx]
+        val b = path[idx + 1]
+        return (a.col + (b.col - a.col) * frac) to (a.row + (b.row - a.row) * frac)
+    }
+
+    private fun findTargetIndex(
+        tower: Tower,
+        enemies: List<ActiveEnemy>,
+        path: List<GridPos>,
+        rangeCells: Float,
+    ): Int? {
+        var bestIdx: Int? = null
+        var bestProgress = -1f
+        for (i in enemies.indices) {
+            val enemy = enemies[i]
+            val (ex, ey) = positionAlongPath(path, enemy.pathProgress)
+            val dist = hypot(ex - tower.pos.col, ey - tower.pos.row)
+            if (dist <= rangeCells && enemy.pathProgress > bestProgress) {
+                bestProgress = enemy.pathProgress
+                bestIdx = i
+            }
+        }
+        return bestIdx
+    }
+}

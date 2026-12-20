@@ -1,0 +1,6 @@
+{
+  "name": "Rota Defesa",
+  "description": "Protótipo jogável de defesa de torres com construção de rota por blocos, moedas e melhorias em português.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
