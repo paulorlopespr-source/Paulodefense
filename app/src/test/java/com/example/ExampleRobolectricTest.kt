@@ -7,7 +7,9 @@ import com.example.game.GameEngine
 import com.example.game.GamePhase
 import com.example.game.GameStorage
 import com.example.game.GridPos
+import com.example.game.TowerType
 import com.example.game.TowerUpgrade
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -88,6 +90,59 @@ class ExampleRobolectricTest {
             assertEquals(expanded.core, retry.activePath.last())
         } finally {
             oldStorage.clear()
+        }
+    }
+
+    @Test
+    fun `torre antiga sem tipo mantem combate basico e estorno original`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val modern = GameConfig()
+        val legacy = modern.copy(startingCoins = 60, towerCostCoins = 30)
+        val storage = GameStorage(context, legacy)
+        storage.clear()
+        try {
+            val initial = GameEngine.createInitialState(legacy)
+            val oldBuild = GameEngine.buildTower(initial, GridPos(1, 1), legacy)
+            storage.save(GameEngine.startWave(oldBuild, legacy))
+            // Remove the new optional field to simulate a genuine v2 save before tower types.
+            val prefs = context.getSharedPreferences("rota_defesa_save", Context.MODE_PRIVATE)
+            val raw = JSONObject(prefs.getString("game_state_json", null)!!)
+            raw.getJSONArray("towers").getJSONObject(0).remove("type")
+            raw.getJSONObject("checkpoint").getJSONArray("towers").getJSONObject(0).remove("type")
+            prefs.edit().putString("game_state_json", raw.toString()).commit()
+
+            val reopened = GameStorage(context, modern).load()!!
+            val retried = GameEngine.retryWave(reopened, modern)
+            assertEquals(30, retried.coins)
+            assertEquals(TowerType.BASIC, retried.towers.single().type)
+            assertEquals(60, GameEngine.undoLastAction(retried, modern).coins)
+        } finally {
+            storage.clear()
+        }
+    }
+
+    @Test
+    fun `vigia e impacto mantem seus tipos apos fechar e repetir`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = GameConfig()
+        val storage = GameStorage(context, config)
+        storage.clear()
+        try {
+            var state = GameEngine.createInitialState(config).copy(coins = 170)
+            state = GameEngine.buildTower(state, GridPos(1, 1), config, TowerType.IMPACT)
+            state = GameEngine.buildTower(state, GridPos(3, 1), config, TowerType.WATCH)
+            storage.save(GameEngine.startWave(state, config))
+            val reopened = storage.load()!!
+            val expected = listOf(TowerType.IMPACT, TowerType.WATCH)
+            assertEquals(expected, reopened.towers.map { it.type })
+            assertEquals(expected, reopened.checkpoint!!.towers.map { it.type })
+            val retried = GameEngine.retryWave(reopened, config)
+            assertEquals(expected, retried.towers.map { it.type })
+            val afterUndo = GameEngine.undoLastAction(retried, config)
+            assertEquals(100, afterUndo.coins)
+            assertEquals(TowerType.IMPACT, afterUndo.towers.single().type)
+        } finally {
+            storage.clear()
         }
     }
 }

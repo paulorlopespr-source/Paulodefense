@@ -12,7 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 internal fun legacyArenaForTest() = GameConfig(
-    cols = 8, rows = 6, entry = GridPos(0, 2), core = GridPos(7, 2), startingBlocks = 1,
+    cols = 8, rows = 6, entry = GridPos(0, 2), core = GridPos(7, 2),
+    startingCoins = 60, startingBlocks = 1, towerCostCoins = 30,
     towerSlots = setOf(GridPos(1, 1), GridPos(3, 1), GridPos(5, 1), GridPos(2, 4), GridPos(4, 4), GridPos(6, 4)),
 )
 

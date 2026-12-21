@@ -100,7 +100,7 @@ class GameEngineTest {
         var state = GameEngine.createInitialState(config)
         state = GameEngine.buildTower(state, GridPos(1, 1), config)
         state = GameEngine.upgradeTower(state, GridPos(1, 1), TowerUpgrade.DAMAGE, config)
-        assertEquals(5, state.coins)
+        assertEquals(config.startingCoins - config.towerCostCoins - config.damageUpgradeCost, state.coins)
 
         val richState = state.copy(coins = 100)
         val afterSlow = GameEngine.upgradeTower(richState, GridPos(1, 1), TowerUpgrade.SLOW, config)
@@ -116,7 +116,7 @@ class GameEngineTest {
         var state = GameEngine.createInitialState(config)
         state = GameEngine.buildTower(state, GridPos(1, 1), config)
         state = GameEngine.upgradeTower(state, GridPos(1, 1), TowerUpgrade.SLOW, config)
-        assertEquals(5, state.coins)
+        assertEquals(config.startingCoins - config.towerCostCoins - config.slowUpgradeCost, state.coins)
 
         val testWaveConfig = config.copy(
             waves = listOf(
@@ -139,9 +139,10 @@ class GameEngineTest {
         }
         assertTrue("Torre de lentidão deveria aplicar slow", sawSlow)
         assertEquals("Onda concluída", GamePhase.VICTORY, s.phase)
-        assertEquals(20, s.coins)
+        val coinsAfterWave = state.coins + config.killRewardCoins + config.waveClearBonusCoins
+        assertEquals(coinsAfterWave, s.coins)
         val afterExtraTick = GameEngine.stepSimulation(s, 0.05f, testWaveConfig)
-        assertEquals(20, afterExtraTick.coins)
+        assertEquals(coinsAfterWave, afterExtraTick.coins)
     }
 
     @Test
@@ -184,10 +185,10 @@ class GameEngineTest {
         state = GameEngine.upgradeTower(state, GridPos(1, 1), TowerUpgrade.DAMAGE, config)
 
         assertEquals(initialBlocks - 1, state.blocksRemaining)
-        assertEquals(5, state.coins)
+        assertEquals(initialCoins - config.towerCostCoins - config.damageUpgradeCost, state.coins)
 
         state = GameEngine.undoLastAction(state, config)
-        assertEquals(30, state.coins)
+        assertEquals(initialCoins - config.towerCostCoins, state.coins)
         assertNull(state.towers.first().upgrade)
 
         state = GameEngine.undoLastAction(state, config)

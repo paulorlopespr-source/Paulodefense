@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.GamePhase
 import com.example.game.GameViewModel
+import com.example.game.TowerType
 
 @Composable
 fun GameScreen(
@@ -42,8 +43,10 @@ fun GameScreen(
     var showRestartDialog by remember { mutableStateOf(false) }
     var placementTool by rememberSaveable { mutableStateOf(PlacementTool.NONE) }
     var placementHint by rememberSaveable { mutableStateOf<String?>(null) }
+    var chosenTower by rememberSaveable { mutableStateOf(TowerType.BASIC) }
     fun resetTools() {
         placementTool = PlacementTool.NONE
+        chosenTower = TowerType.BASIC
         placementHint = null
     }
 
@@ -119,7 +122,7 @@ fun GameScreen(
                     FieldTap.CHOOSE_TOOL, FieldTap.WRONG_TILE -> {
                         viewModel.onClearSelection()
                         placementHint = when (placementTool) {
-                            PlacementTool.NONE -> "Escolha primeiro Bloco ou Torre na faixa abaixo."
+                            PlacementTool.NONE -> "Escolha Bloco ou uma defesa na faixa abaixo."
                             PlacementTool.BLOCK -> "Essa base é reservada às torres. Escolha outra casa."
                             PlacementTool.TOWER -> "A torre só encaixa numa base marcada com +."
                         }
@@ -144,14 +147,22 @@ fun GameScreen(
                     state = state,
                     config = config,
                     tool = placementTool,
+                    chosenTower = chosenTower,
                     hint = placementHint,
                     onTool = { selected ->
                         viewModel.onClearSelection()
                         placementHint = null
                         placementTool = if (placementTool == selected) PlacementTool.NONE else selected
                     },
+                    onSelectTower = { selected ->
+                        viewModel.onClearSelection()
+                        placementHint = null
+                        val alreadySelected = placementTool == PlacementTool.TOWER && chosenTower == selected
+                        chosenTower = selected
+                        placementTool = if (alreadySelected) PlacementTool.NONE else PlacementTool.TOWER
+                    },
                     onPlaceBlock = viewModel::onPlaceBlock,
-                    onBuildTower = viewModel::onBuildTower,
+                    onBuildTower = { viewModel.onBuildTower(it, chosenTower) },
                     onUpgrade = viewModel::onUpgradeTower,
                     onStart = { resetTools(); viewModel.onStartWave() },
                     onUndo = { placementHint = null; viewModel.onUndo() },
@@ -169,6 +180,7 @@ fun GameScreen(
                     config = config,
                     modifier = Modifier.weight(1f),
                     placementTool = placementTool,
+                    chosenTower = chosenTower,
                     onTileTapped = handleTileTap,
                 )
                 val footer = Modifier.fillMaxWidth().testTag("gameplay_bottom_hud")

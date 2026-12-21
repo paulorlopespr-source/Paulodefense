@@ -23,3 +23,7 @@ A moldura de cordel aparece apenas na abertura e nos interlúdios. Fechada a his
 - Prévia de bloco no tabuleiro 10 × 7: escolha **Bloco** e toque na quarta coluna e terceira linha. Confira **9 → 11** passos e confirme. Antes da primeira onda, toque na quarta coluna e quarta linha para a prévia **11 → 13**; desfazer o segundo bloco volta para **11**. Não gaste ficha em um toque inválido e não deixe fechar a única passagem.
 - Em paisagem, use a largura útil para a própria grade, não só para um fundo decorativo. Em retrato, não corte colunas nem esconda a barra. Em ambos, alinhe a área de toque à grade desenhada e respeite as bordas do aparelho.
 - Não mude regras, custos, posições, ondas ou atributos para obter o novo layout. As torres e o arsenal novos pertencem à próxima etapa.
+
+## Arsenal inicial
+
+A faixa de baixo mostra Bloco e três defesas fictícias com ícone, nome e custo: **Sentinela (50)**, **Impacto (70)** e **Vigia (100)**. Quando não couber tudo, a faixa pode deslizar e usa setas. Em partida nova a reserva inicial é de 100 moedas; partidas anteriores preservam seu saldo. Os blocos têm estoque próprio e não são comprados com moedas. O jogador escolhe a defesa, toca num ponto de torre marcado com **+** e só é cobrado na confirmação. Mantenha o mapa e a barra horizontal sem painéis laterais.

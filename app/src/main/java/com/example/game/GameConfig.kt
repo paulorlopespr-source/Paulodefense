@@ -4,6 +4,15 @@ package com.example.game
  * Arquivo único de configuração do protótipo.
  * Ajuste custos, recompensas, atributos e ondas aqui sem mexer na lógica do motor.
  */
+data class TowerConfig(
+    val id: TowerType,
+    val label: String,
+    val costCoins: Int,
+    val damage: Float,
+    val rangeCells: Float,
+    val fireIntervalSec: Float,
+)
+
 data class UpgradeConfig(
     val id: TowerUpgrade,
     val label: String,
@@ -36,7 +45,7 @@ data class GameConfig(
     ),
 
     // Economia e recursos iniciais
-    val startingCoins: Int = 60,
+    val startingCoins: Int = 100,
     val startingBlocks: Int = 2,
     val blocksPerTurn: Int = 1,
     val startingCoreHp: Int = 10,
@@ -44,7 +53,7 @@ data class GameConfig(
     val waveClearBonusCoins: Int = 10,
 
     // Torre básica (sem vida própria pois não é atacada neste protótipo)
-    val towerCostCoins: Int = 30,
+    val towerCostCoins: Int = 50,
     val towerRangeCells: Float = 2.65f,
     val towerBaseDamage: Float = 12f,
     val towerFireIntervalSec: Float = 0.60f,
@@ -67,6 +76,15 @@ data class GameConfig(
     // Fase de teste com 6 ondas (fácil de ampliar adicionando novos WaveConfig)
     val waves: List<WaveConfig> = DEFAULT_WAVES,
 ) {
+    private val starterTowers = listOf(
+        // Exact original combat stats; old saves without a type become Sentinela.
+        TowerConfig(TowerType.BASIC, "Sentinela", towerCostCoins, towerBaseDamage, towerRangeCells, towerFireIntervalSec),
+        TowerConfig(TowerType.IMPACT, "Impacto", 70, 20f, 2.65f, 0.90f),
+        TowerConfig(TowerType.WATCH, "Vigia", 100, 14f, 3.50f, 0.60f),
+    ).associateBy { it.id }
+
+    fun towerConfig(type: TowerType): TowerConfig = starterTowers.getValue(type)
+
     val totalWaves: Int get() = waves.size
 
     fun upgradeConfig(upgrade: TowerUpgrade): UpgradeConfig = when (upgrade) {
@@ -74,7 +92,7 @@ data class GameConfig(
             id = TowerUpgrade.DAMAGE,
             label = "Dano",
             shortEffect = "+50% dano",
-            detailEffect = "Aumenta o dano da torre em 50% (12 → 18 por disparo).",
+            detailEffect = "Aumenta em 50% o dano por disparo da torre.",
             costCoins = damageUpgradeCost,
         )
         TowerUpgrade.SLOW -> UpgradeConfig(

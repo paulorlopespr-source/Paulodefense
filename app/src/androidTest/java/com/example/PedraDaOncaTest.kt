@@ -56,4 +56,28 @@ class PedraDaOncaTest {
             compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun arsenalMostraOsTresPrecosECompraSentinelaNaBaseEscolhida() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val config = GameConfig()
+        context.getSharedPreferences("sertao_story", Context.MODE_PRIVATE).edit()
+            .putBoolean("seen_prologue", true).commit()
+        GameStorage(context, config).clear()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithTag("arsenal_strip").assertIsDisplayed()
+            compose.onNodeWithText("50 moedas").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("70 moedas").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("100 moedas").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("tool_tower_basic").performScrollTo().performClick()
+            compose.onNodeWithTag("game_board").performTouchInput {
+                click(Offset(width * 1.5f / config.cols, height * 1.5f / config.rows))
+            }
+            compose.onNodeWithTag("build_tower_button").assertIsDisplayed().performClick()
+            compose.onNodeWithText("50").assertIsDisplayed()
+            compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
+            compose.onNodeWithTag("undo_button").performScrollTo().performClick()
+            compose.onNodeWithText("100").assertIsDisplayed()
+        }
+    }
 }

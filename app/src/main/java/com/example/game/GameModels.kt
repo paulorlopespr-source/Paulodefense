@@ -8,6 +8,8 @@ data class GridPos(
     val row: Int,
 )
 
+enum class TowerType { BASIC, IMPACT, WATCH }
+
 enum class TowerUpgrade {
     DAMAGE,
     SLOW,
@@ -30,6 +32,7 @@ data class Tower(
     val aimAngleDeg: Float = 0f,
     val cooldownSec: Float = 0f,
     val firePulse: Float = 0f,
+    val type: TowerType = TowerType.BASIC,
 )
 
 @Immutable
@@ -135,7 +138,7 @@ data class WaveSummary(
 data class GameState(
     val phase: GamePhase = GamePhase.PLANNING,
     val waveNumber: Int = 1,
-    val coins: Int = 60,
+    val coins: Int = 100,
     val blocksRemaining: Int = 1,
     val coreHp: Int = 10,
     val maxCoreHp: Int = 10,

@@ -35,8 +35,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         mutateAndSave { GameEngine.placeBlock(it, pos, config) }
     }
 
-    fun onBuildTower(pos: GridPos) {
-        mutateAndSave { GameEngine.buildTower(it, pos, config) }
+    fun onBuildTower(pos: GridPos, type: TowerType) {
+        mutateAndSave { GameEngine.buildTower(it, pos, config, type = type) }
     }
 
     fun onUpgradeTower(pos: GridPos, upgrade: TowerUpgrade) {

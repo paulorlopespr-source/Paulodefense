@@ -142,6 +142,7 @@ object GameEngine {
         state: GameState,
         pos: GridPos,
         config: GameConfig = GameConfig(),
+        type: TowerType = TowerType.BASIC,
     ): GameState {
         if (state.phase != GamePhase.PLANNING) {
             return state.copy(statusMessage = "Não é possível construir durante a onda.")
@@ -152,22 +153,24 @@ object GameEngine {
         if (state.towers.any { it.pos == pos }) {
             return state.copy(statusMessage = "Este espaço já tem uma torre.")
         }
-        if (state.coins < config.towerCostCoins) {
-            return state.copy(statusMessage = "Moedas insuficientes (${config.towerCostCoins} necessárias).")
+        val spec = config.towerConfig(type)
+        if (state.coins < spec.costCoins) {
+            return state.copy(statusMessage = "Moedas insuficientes (${spec.costCoins} necessárias).")
         }
 
         val tower = Tower(
             id = "t_${state.nextTowerId}",
             pos = pos,
             upgrade = null,
+            type = type,
         )
         return state.copy(
-            coins = state.coins - config.towerCostCoins,
+            coins = state.coins - spec.costCoins,
             towers = state.towers + tower,
             nextTowerId = state.nextTowerId + 1,
-            undoStack = state.undoStack + UndoAction.PlaceTower(pos, config.towerCostCoins),
+            undoStack = state.undoStack + UndoAction.PlaceTower(pos, spec.costCoins),
             selection = TileSelection.TowerSlot(pos),
-            statusMessage = "Torre básica construída.",
+            statusMessage = "${spec.label} construída.",
         )
     }
 
@@ -516,7 +519,8 @@ object GameEngine {
             var pulse = (tower.firePulse - dt * 5f).coerceAtLeast(0f)
 
             if (cooldown <= 0f && remainingAfterMove.isNotEmpty()) {
-                val targetIndex = findTargetIndex(tower, remainingAfterMove, path, config.towerRangeCells)
+                val stats = config.towerConfig(tower.type)
+                val targetIndex = findTargetIndex(tower, remainingAfterMove, path, stats.rangeCells)
                 if (targetIndex != null) {
                     val target = remainingAfterMove[targetIndex]
                     val (tx, ty) = positionAlongPath(path, target.pathProgress)
@@ -525,9 +529,9 @@ object GameEngine {
                     ).toFloat()
 
                     val damage = if (tower.upgrade == TowerUpgrade.DAMAGE) {
-                        config.towerBaseDamage * config.damageUpgradeMultiplier
+                        stats.damage * config.damageUpgradeMultiplier
                     } else {
-                        config.towerBaseDamage
+                        stats.damage
                     }
 
                     val newHp = target.hp - damage
@@ -575,7 +579,7 @@ object GameEngine {
                         )
                     }
 
-                    cooldown = config.towerFireIntervalSec
+                    cooldown = stats.fireIntervalSec
                     pulse = 1f
                 }
             }

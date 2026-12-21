@@ -59,6 +59,7 @@ import com.example.game.NoticeKind
 import com.example.game.TileSelection
 import com.example.game.Tower
 import com.example.game.TowerUpgrade
+import com.example.game.TowerType
 import com.example.ui.theme.AmberLight
 import com.example.ui.theme.AmberPath
 import com.example.ui.theme.BlueTower
@@ -86,6 +87,7 @@ internal fun BoardSection(
     onTileTapped: (GridPos) -> Unit,
     modifier: Modifier = Modifier,
     placementTool: PlacementTool = PlacementTool.NONE,
+    chosenTower: TowerType = TowerType.BASIC,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentOnTileTapped by rememberUpdatedState(onTileTapped)
@@ -186,17 +188,18 @@ internal fun BoardSection(
                 if (selection is TileSelection.TowerSlot) {
                     val center = cellCenter(selection.pos, cellW, cellH)
                     val tower = state.towers.firstOrNull { it.pos == selection.pos }
-                    val accent = towerColor(tower?.upgrade, isEmpty = tower == null)
-                    val radiusPx = config.towerRangeCells * cell
-                    drawCircle(
-                        color = accent.copy(alpha = 0.14f),
-                        radius = radiusPx,
-                        center = center,
-                    )
-                    drawCircle(
+                    val type = tower?.type ?: chosenTower
+                    val accent = towerColor(tower?.upgrade, isEmpty = false, type = type)
+                    val range = config.towerConfig(type).rangeCells
+                    val rx = range * cellW
+                    val ry = range * cellH
+                    val corner = Offset(center.x - rx, center.y - ry)
+                    val area = Size(rx * 2f, ry * 2f)
+                    drawOval(color = accent.copy(alpha = 0.14f), topLeft = corner, size = area)
+                    drawOval(
                         color = accent.copy(alpha = 0.8f),
-                        radius = radiusPx,
-                        center = center,
+                        topLeft = corner,
+                        size = area,
                         style = Stroke(
                             width = 2.dp.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), animPhase * 22f),
@@ -679,7 +682,7 @@ private fun DrawScope.drawTower(
 ) {
     val center = cellCenter(tower.pos, cellW, cellH)
     val cell = minOf(cellW, cellH)
-    val accent = towerColor(tower.upgrade, isEmpty = false)
+    val accent = towerColor(tower.upgrade, isEmpty = false, type = tower.type)
     val baseRadius = cell * (0.31f + tower.firePulse * 0.04f)
 
     // Destaque de seleção
@@ -752,10 +755,12 @@ private fun DrawScope.drawTower(
 private fun cellCenter(pos: GridPos, cellW: Float, cellH: Float): Offset =
     Offset((pos.col + 0.5f) * cellW, (pos.row + 0.5f) * cellH)
 
-fun towerColor(upgrade: TowerUpgrade?, isEmpty: Boolean): Color = when {
+fun towerColor(upgrade: TowerUpgrade?, isEmpty: Boolean, type: TowerType = TowerType.BASIC): Color = when {
     isEmpty -> CyanAccent
     upgrade == TowerUpgrade.DAMAGE -> OrangeDamage
     upgrade == TowerUpgrade.SLOW -> CyanAccent
     upgrade == TowerUpgrade.REINFORCEMENT -> MintShield
+    type == TowerType.IMPACT -> OrangeDamage
+    type == TowerType.WATCH -> Color(0xFFD1A2F1)
     else -> BlueTower
 }

@@ -115,6 +115,7 @@ class GameStorage(
         towers.forEach { t ->
             put(JSONObject().apply {
                 put("id", t.id)
+                put("type", t.type.name)
                 put("c", t.pos.col)
                 put("r", t.pos.row)
                 put("upgrade", t.upgrade?.name)
@@ -135,6 +136,8 @@ class GameStorage(
                     id = obj.getString("id"),
                     pos = GridPos(obj.getInt("c"), obj.getInt("r")),
                     upgrade = upgrade,
+                    type = runCatching { TowerType.valueOf(obj.optString("type", TowerType.BASIC.name)) }
+                        .getOrDefault(TowerType.BASIC),
                 )
             )
         }
