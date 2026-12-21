@@ -120,6 +120,8 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
             val paper: @Composable (Modifier) -> Unit = { modifier ->
                 CordelPage(modifier, subtitle, title, context, beat?.verses ?: prologueVerses[page], cue, cta, onNext, onSkip, short)
             }
+            val illustrationHeight = (maxHeight * if (short) 0.20f else 0.32f)
+                .coerceIn(60.dp, 266.dp)
             if (wide) {
                 Row(card.fillMaxHeight(0.94f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     LuziaIllustration(Modifier.weight(1.12f).fillMaxHeight())
@@ -127,8 +129,6 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
                 }
             } else {
                 Column(card.fillMaxHeight(0.92f), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    val illustrationHeight = (maxHeight * if (short) 0.20f else 0.32f)
-                        .coerceIn(60.dp, 266.dp)
                     LuziaIllustration(Modifier.fillMaxWidth().height(illustrationHeight))
                     paper(Modifier.weight(1f).fillMaxWidth())
                 }
