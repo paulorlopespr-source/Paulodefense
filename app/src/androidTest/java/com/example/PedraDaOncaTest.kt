@@ -26,10 +26,11 @@ class PedraDaOncaTest {
 
     @Test
     fun prologoReabreEPrimeiroBlocoDesviaRota() {
+        val config = GameConfig()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         // This instrumentation test is intended only for an isolated test installation.
         context.getSharedPreferences("sertao_story", Context.MODE_PRIVATE).edit().clear().commit()
-        GameStorage(context, GameConfig()).clear()
+        GameStorage(context, config).clear()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             compose.onNodeWithTag("story_prologue").assertIsDisplayed()
             compose.onNodeWithText("Pular").performClick()
@@ -38,21 +39,21 @@ class PedraDaOncaTest {
             compose.onNodeWithTag("story_prologue").assertIsDisplayed()
             compose.onNodeWithText("Pular").performClick()
 
-            compose.onNodeWithText("Rota: 7 casas").assertIsDisplayed()
+            compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
             val board = compose.onNodeWithTag("game_board")
-            board.performTouchInput { click(Offset(width * 3.5f / 8, height * 2.5f / 6)) }
-            compose.onNodeWithText("Rota: 7 casas").assertIsDisplayed()
+            board.performTouchInput { click(Offset(width * 3.5f / config.cols, height * 2.5f / config.rows)) }
+            compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
             compose.onNodeWithTag("confirm_place_block_button").assertDoesNotExist()
             compose.onNodeWithTag("tool_block").performClick()
-            board.performTouchInput { click(Offset(width * 3.5f / 8, height * 2.5f / 6)) }
-            compose.onNodeWithText("Rota: 7 → 9 (+2)").assertIsDisplayed()
+            board.performTouchInput { click(Offset(width * 3.5f / config.cols, height * 2.5f / config.rows)) }
+            compose.onNodeWithText("Rota: 9 → 11 (+2)").assertIsDisplayed()
             compose.onNodeWithTag("confirm_place_block_button").performClick()
-            compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
+            compose.onNodeWithText("Rota: 11 casas").assertIsDisplayed()
             // The same Activity-scoped ViewModel survives Android configuration recreation.
             scenario.recreate()
-            compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
+            compose.onNodeWithText("Rota: 11 casas").assertIsDisplayed()
             compose.onNodeWithTag("undo_button").performScrollTo().performClick()
-            compose.onNodeWithText("Rota: 7 casas").assertIsDisplayed()
+            compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
         }
     }
 }

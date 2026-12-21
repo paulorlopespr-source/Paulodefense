@@ -35,12 +35,12 @@ class GameEngineTest {
             val manhattan = kotlin.math.abs(a.col - b.col) + kotlin.math.abs(a.row - b.row)
             assertEquals("Movimento deve ser ortogonal", 1, manhattan)
         }
-        assertEquals(7, basePath.size - 1)
+        assertEquals(9, basePath.size - 1)
 
-        // Bloquear (3,2) força uma curva real e aumenta o caminho no tabuleiro horizontal 8x6
+        // Bloquear (3,2) força uma curva real e aumenta o caminho no tabuleiro horizontal 10x7
         val curvedPath = Pathfinder.findShortestPath(config, setOf(GridPos(3, 2)))!!
         assertNotEquals(basePath, curvedPath)
-        assertEquals("Rota após o desvio", 9, curvedPath.size - 1)
+        assertEquals("Rota após o desvio", 11, curvedPath.size - 1)
         assertFalse(GridPos(3, 2) in curvedPath)
 
         // Desempate fixo: calcular repetidamente retorna exatamente a mesma rota
@@ -183,7 +183,7 @@ class GameEngineTest {
         state = GameEngine.buildTower(state, GridPos(1, 1), config)
         state = GameEngine.upgradeTower(state, GridPos(1, 1), TowerUpgrade.DAMAGE, config)
 
-        assertEquals(0, state.blocksRemaining)
+        assertEquals(initialBlocks - 1, state.blocksRemaining)
         assertEquals(5, state.coins)
 
         state = GameEngine.undoLastAction(state, config)
@@ -197,7 +197,7 @@ class GameEngineTest {
         state = GameEngine.undoLastAction(state, config)
         assertEquals(initialBlocks, state.blocksRemaining)
         assertTrue(state.placedBlocks.isEmpty())
-        assertEquals(7, state.pathSteps)
+        assertEquals(9, state.pathSteps)
 
         val extraUndo = GameEngine.undoLastAction(state, config)
         assertEquals(initialBlocks, extraUndo.blocksRemaining)

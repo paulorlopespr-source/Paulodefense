@@ -56,4 +56,38 @@ class ExampleRobolectricTest {
         assertEquals(null, changedPlan.towers.single().upgrade)
         assertEquals(restored.coins + config.slowUpgradeCost, changedPlan.coins)
     }
+
+    @Test
+    fun `arena ampliada abre progresso anterior sem reiniciar ou recarregar blocos`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val legacy = legacyArenaForTest()
+        val expanded = GameConfig()
+        val oldStorage = GameStorage(context, legacy)
+        oldStorage.clear()
+        try {
+            var oldState = GameEngine.createInitialState(legacy)
+            oldState = GameEngine.placeBlock(oldState, GridPos(3, 2), legacy)
+            oldState = GameEngine.buildTower(oldState, GridPos(1, 1), legacy)
+            oldState = GameEngine.upgradeTower(oldState, GridPos(1, 1), TowerUpgrade.SLOW, legacy)
+            oldState = GameEngine.startWave(oldState, legacy)
+            oldStorage.save(oldState)
+
+            val current = GameStorage(context, expanded).load()!!
+            assertEquals(oldState.waveNumber, current.waveNumber)
+            assertEquals(oldState.coins, current.coins)
+            assertEquals(oldState.coreHp, current.coreHp)
+            assertEquals(0, current.blocksRemaining)
+            assertEquals(oldState.placedBlocks, current.placedBlocks)
+            assertEquals(oldState.towers.single().pos, current.towers.single().pos)
+            assertEquals(TowerUpgrade.SLOW, current.towers.single().upgrade)
+            assertEquals(oldState.checkpoint, current.checkpoint)
+            assertEquals(expanded.core, current.activePath.last())
+
+            val retry = GameEngine.retryWave(current, expanded)
+            assertEquals(current.blocksRemaining, retry.blocksRemaining)
+            assertEquals(expanded.core, retry.activePath.last())
+        } finally {
+            oldStorage.clear()
+        }
+    }
 }

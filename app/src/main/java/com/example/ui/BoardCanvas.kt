@@ -378,6 +378,9 @@ private fun DrawScope.drawGridCells(
     placementTool: PlacementTool,
 ) {
     val selectedSlot = (state.selection as? TileSelection.TowerSlot)?.pos
+    val blockTargets = if (placementTool == PlacementTool.BLOCK &&
+        state.phase == GamePhase.PLANNING && state.blocksRemaining > 0
+    ) state.activePath.drop(1).dropLast(1).toSet() else emptySet()
     for (r in 0 until config.rows) {
         for (c in 0 until config.cols) {
             val pos = GridPos(c, r)
@@ -435,6 +438,17 @@ private fun DrawScope.drawGridCells(
                         size = Size(cellW, cellH),
                     )
                 }
+            }
+
+            if (!isTowerSlot && pos in blockTargets && pos !in state.placedBlocks) {
+                val pad = minOf(cellW, cellH) * 0.13f
+                drawRoundRect(
+                    color = CyanAccent.copy(alpha = 0.85f),
+                    topLeft = Offset(left + pad, top + pad),
+                    size = Size(cellW - 2 * pad, cellH - 2 * pad),
+                    cornerRadius = CornerRadius(pad),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
             }
 
             // Linhas da grade

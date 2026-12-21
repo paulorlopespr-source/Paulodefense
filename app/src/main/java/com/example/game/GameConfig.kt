@@ -22,20 +22,22 @@ data class WaveConfig(
 )
 
 data class GameConfig(
-    // Tabuleiro horizontal (8 colunas x 6 linhas: ideal para modo paisagem)
-    val cols: Int = 8,
-    val rows: Int = 6,
+    // Expansão sem mover peças antigas: a cisterna sai de (7, 2), mas a passagem
+    // (7, 2) → (8, 2) → (9, 2) continua livre para qualquer tabuleiro legado.
+    val cols: Int = 10,
+    val rows: Int = 7,
     val entry: GridPos = GridPos(0, 2),
-    val core: GridPos = GridPos(7, 2),
+    val core: GridPos = GridPos(9, 2),
     // Espaços próprios para torres: não permitem blocos e não mudam o caminho.
     val towerSlots: Set<GridPos> = setOf(
         GridPos(1, 1), GridPos(3, 1), GridPos(5, 1),
         GridPos(2, 4), GridPos(4, 4), GridPos(6, 4),
+        GridPos(8, 1), GridPos(8, 4),
     ),
 
     // Economia e recursos iniciais
     val startingCoins: Int = 60,
-    val startingBlocks: Int = 1,
+    val startingBlocks: Int = 2,
     val blocksPerTurn: Int = 1,
     val startingCoreHp: Int = 10,
     val killRewardCoins: Int = 5,

@@ -21,7 +21,7 @@ class ArenaPlacementIntegrationTest {
     @Test fun toqueNaArenaLargaAbrePreviaEConfirmaDesvioSemGastoAntecipado() {
         val footprint = fitBoard(820f, 300f, config.cols, config.rows)
         assertTrue(footprint.width >= 820f * 0.90f)
-        val tile = boardTileAt(footprint.width * 3.5f / 8, footprint.height * 2.5f / 6,
+        val tile = boardTileAt(footprint.width * 3.5f / config.cols, footprint.height * 2.5f / config.rows,
             footprint.width, footprint.height, config.cols, config.rows)!!
         assertEquals(GridPos(3, 2), tile)
 
@@ -30,12 +30,12 @@ class ArenaPlacementIntegrationTest {
         val selected = GameEngine.selectTile(state, tile, config)
         val preview = (selected.selection as TileSelection.BlockPreview).preview
         assertTrue(preview.isValid)
-        assertEquals(7, selected.activePath.size - 1)
-        assertEquals(9, preview.previewPath.size - 1)
+        assertEquals(9, selected.activePath.size - 1)
+        assertEquals(11, preview.previewPath.size - 1)
         assertEquals(state.blocksRemaining, selected.blocksRemaining)
 
         val placed = GameEngine.placeBlock(selected, tile, config)
-        assertEquals(9, placed.activePath.size - 1)
+        assertEquals(11, placed.activePath.size - 1)
         assertEquals(state.blocksRemaining - 1, placed.blocksRemaining)
         val undone = GameEngine.undoLastAction(placed, config)
         assertEquals(state.activePath, undone.activePath)

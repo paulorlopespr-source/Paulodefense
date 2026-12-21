@@ -161,7 +161,10 @@ internal fun FieldControls(
                     }
                     val label = hint ?: when {
                         preview != null && preview.isValid && state.blocksRemaining <= 0 -> "Sem blocos neste turno."
-                        preview != null && preview.isValid -> "Rota azul: ${preview.previewPath.size - 1} passos. Confirme o bloco."
+                        preview != null && preview.isValid && preview.lengthDelta > 0 ->
+                            "Prévia azul: ${preview.previewPath.size - 1} passos (+${preview.lengthDelta}). Toque em Colocar."
+                        preview != null && preview.isValid ->
+                            "Prévia azul: ${preview.previewPath.size - 1} passos. Toque em Colocar ou teste outra casa."
                         preview != null -> engineStatus ?: preview.invalidReason ?: "O bloco fecharia a última passagem."
                         buyPreview && state.coins < config.towerCostCoins ->
                             "Saldo insuficiente. A torre custa ${config.towerCostCoins} moedas."
@@ -171,9 +174,9 @@ internal fun FieldControls(
                             ?: if (oneLine) "Deslize a faixa para ver as melhorias da torre."
                                 else "Escolha uma melhoria para a torre."
                         engineStatus != null -> engineStatus
-                        tool == PlacementTool.BLOCK -> "Bloco: toque numa casa livre."
+                        tool == PlacementTool.BLOCK -> "Teste uma casa marcada na rota. Confirme em Colocar."
                         tool == PlacementTool.TOWER -> "Torre: toque numa base marcada com +."
-                        else -> "Escolha Bloco ou Torre e toque no tabuleiro."
+                        else -> "Rota inicial: use Bloco para desviar ou Torre para defender."
                     }
                     if (!oneLine) {
                         FieldHint(label, Modifier.padding(start = 4.dp), maxLines = 2)

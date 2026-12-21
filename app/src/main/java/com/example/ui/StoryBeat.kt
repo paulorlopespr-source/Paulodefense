@@ -17,7 +17,7 @@ O bando não veio à toa:
 queria a água do chão.
 Se o passo mudar de rumo,
 muda a defesa do sertão.""",
-        "Antes da próxima onda, escolha Bloco na faixa inferior e toque numa casa livre. Compare a rota atual com a prévia azul; só confirme onde der para desviar sem fechar a passagem.",
+        "Antes da próxima onda, escolha Bloco e toque numa casa marcada no trajeto. A prévia azul mostra o desvio. Toque em Colocar para confirmar, ou teste outra casa.",
     )
     3 -> StoryBeat(
         3,
