@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +49,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.example.game.GameConfig
 import com.example.game.GameEngine
@@ -77,17 +77,18 @@ import com.example.ui.theme.Slate850
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.sin
 
 @Composable
-fun BoardSection(
+internal fun BoardSection(
     state: GameState,
     config: GameConfig,
     onTileTapped: (GridPos) -> Unit,
     modifier: Modifier = Modifier,
+    placementTool: PlacementTool = PlacementTool.NONE,
 ) {
     val haptic = LocalHapticFeedback.current
+    val currentOnTileTapped by rememberUpdatedState(onTileTapped)
     val textMeasurer = rememberTextMeasurer()
 
     val infiniteTransition = rememberInfiniteTransition(label = "board_pulse")
@@ -102,14 +103,15 @@ fun BoardSection(
     )
 
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF514836), Color(0xFF2D3023))),
+            RoundedCornerShape(12.dp),
+        ),
         contentAlignment = Alignment.Center,
     ) {
-        val maxCellW = (maxWidth - 8.dp) / config.cols
-        val maxCellH = (maxHeight - 8.dp) / config.rows
-        val cellSizeDp = min(maxCellW, maxCellH).coerceAtLeast(1.dp)
-        val boardWidth = cellSizeDp * config.cols
-        val boardHeight = cellSizeDp * config.rows
+        val footprint = fitBoard(maxWidth.value, maxHeight.value, config.cols, config.rows)
+        val boardWidth = footprint.width.dp
+        val boardHeight = footprint.height.dp
 
         Box(
             modifier = Modifier
@@ -135,14 +137,12 @@ fun BoardSection(
                     }
                     .pointerInput(config.cols, config.rows, state.phase) {
                         detectTapGestures { offset ->
-                            val cellW = size.width.toFloat() / config.cols
-                            val cellH = size.height.toFloat() / config.rows
-                            val col = floor(offset.x / cellW).toInt()
-                            val row = floor(offset.y / cellH).toInt()
-                            val pos = GridPos(col, row)
-                            if (config.isInside(pos)) {
+                            boardTileAt(
+                                offset.x, offset.y, size.width.toFloat(), size.height.toFloat(),
+                                config.cols, config.rows,
+                            )?.let { pos ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onTileTapped(pos)
+                                currentOnTileTapped(pos)
                             }
                         }
                     },
@@ -154,7 +154,7 @@ fun BoardSection(
                 drawCaatingaTerrain(cell)
 
                 // 1. Casas e grade por cima do cenário, sem caminho pintado
-                drawGridCells(config, state, cellW, cellH)
+                drawGridCells(config, state, cellW, cellH, placementTool)
 
                 // 2. Rota ativa (calculada pelo BFS) + setas animadas
                 drawPathRibbon(
@@ -375,6 +375,7 @@ private fun DrawScope.drawGridCells(
     state: GameState,
     cellW: Float,
     cellH: Float,
+    placementTool: PlacementTool,
 ) {
     val selectedSlot = (state.selection as? TileSelection.TowerSlot)?.pos
     for (r in 0 until config.rows) {
@@ -387,6 +388,8 @@ private fun DrawScope.drawGridCells(
             if (isTowerSlot) {
                 val pad = 4.dp.toPx()
                 val isSelected = pos == selectedSlot
+                val isTarget = placementTool == PlacementTool.TOWER &&
+                    state.phase == GamePhase.PLANNING && state.towers.none { it.pos == pos }
                 drawRoundRect(
                     color = if (isSelected) Color(0xFF1E3A5F) else Color(0xFF142038),
                     topLeft = Offset(left + pad, top + pad),
@@ -394,7 +397,7 @@ private fun DrawScope.drawGridCells(
                     cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
                 )
                 drawRoundRect(
-                    color = if (isSelected) CyanAccent else Slate600,
+                    color = if (isSelected || isTarget) CyanAccent else Slate600,
                     topLeft = Offset(left + pad, top + pad),
                     size = Size(cellW - pad * 2, cellH - pad * 2),
                     cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),

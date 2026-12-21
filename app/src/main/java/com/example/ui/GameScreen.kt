@@ -3,16 +3,14 @@ package com.example.ui
 import androidx.compose.foundation.background
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +36,12 @@ fun GameScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val config = viewModel.config
     var showRestartDialog by remember { mutableStateOf(false) }
+    var placementTool by rememberSaveable { mutableStateOf(PlacementTool.NONE) }
+    var placementHint by rememberSaveable { mutableStateOf<String?>(null) }
+    fun resetTools() {
+        placementTool = PlacementTool.NONE
+        placementHint = null
+    }
 
     val context = LocalContext.current
     val storyPrefs = remember(context) { context.getSharedPreferences("sertao_story", 0) }
@@ -54,6 +58,7 @@ fun GameScreen(
     }
     val restartGame = {
         epilogueShownThisRun = false
+        resetTools()
         viewModel.onRestartGame()
     }
 
@@ -89,55 +94,66 @@ fun GameScreen(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
+        Column(
+            modifier = Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("gameplay_full_stage"),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // Esquerda: tabuleiro horizontal ocupando toda a altura disponível
+            FieldHud(
+                state = state,
+                config = config,
+                onOpenStory = { storyScene = 0 },
+                onRestart = { showRestartDialog = true },
+            )
             BoardSection(
                 state = state,
                 config = config,
-                onTileTapped = viewModel::onTileTapped,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
+                modifier = Modifier.weight(1f),
+                placementTool = placementTool,
+                onTileTapped = { tile ->
+                    val target = fieldTap(
+                        phase = state.phase,
+                        tool = placementTool,
+                        towerSlot = tile in config.towerSlots,
+                        occupiedByTower = state.towers.any { it.pos == tile },
+                    )
+                    when (target) {
+                        FieldTap.INSPECT, FieldTap.PREVIEW -> {
+                            placementHint = null
+                            viewModel.onTileTapped(tile)
+                        }
+                        FieldTap.CHOOSE_TOOL, FieldTap.WRONG_TILE -> {
+                            viewModel.onClearSelection()
+                            placementHint = when (placementTool) {
+                                PlacementTool.NONE -> "Escolha primeiro Bloco ou Torre na faixa abaixo."
+                                PlacementTool.BLOCK -> "Essa base é reservada às torres. Escolha outra casa."
+                                PlacementTool.TOWER -> "A torre só encaixa numa base marcada com +."
+                            }
+                        }
+                        FieldTap.IGNORE -> Unit
+                    }
+                },
             )
-
-            // Direita: painel lateral com HUD, inspetor contextual e controles principais
-            Column(
-                modifier = Modifier
-                    .width(268.dp)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TopHudBar(
-                    state = state,
-                    config = config,
-                    onRequestRestart = { showRestartDialog = true },
-                    onOpenStory = { storyScene = 0 },
-                )
-
-                InspectorPanel(
-                    state = state,
-                    config = config,
-                    onPlaceBlock = viewModel::onPlaceBlock,
-                    onBuildTower = viewModel::onBuildTower,
-                    onUpgradeTower = viewModel::onUpgradeTower,
-                    modifier = Modifier.weight(1f),
-                )
-
-                PrimaryActionBar(
-                    state = state,
-                    onUndo = viewModel::onUndo,
-                    onRetryWave = viewModel::onRetryWave,
-                    onStartWave = viewModel::onStartWave,
-                    onToggleSpeed = viewModel::onToggleSpeed,
-                )
-            }
+            FieldControls(
+                state = state,
+                config = config,
+                tool = placementTool,
+                hint = placementHint,
+                onTool = { selected ->
+                    viewModel.onClearSelection()
+                    placementHint = null
+                    placementTool = if (placementTool == selected) PlacementTool.NONE else selected
+                },
+                onPlaceBlock = viewModel::onPlaceBlock,
+                onBuildTower = viewModel::onBuildTower,
+                onUpgrade = viewModel::onUpgradeTower,
+                onStart = { resetTools(); viewModel.onStartWave() },
+                onUndo = { placementHint = null; viewModel.onUndo() },
+                onRetry = { resetTools(); viewModel.onRetryWave() },
+                onSpeed = viewModel::onToggleSpeed,
+            )
         }
 
         OutcomeOverlay(
@@ -148,7 +164,7 @@ fun GameScreen(
                 viewModel.onAdvanceNextWave()
                 storyScene = nextBeat?.completedWave
             },
-            onRetryWave = viewModel::onRetryWave,
+            onRetryWave = { resetTools(); viewModel.onRetryWave() },
             onRestartGame = restartGame,
         )
 

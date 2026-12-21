@@ -8,18 +8,24 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,17 +36,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+
+private val CordelPaper = Color(0xFFF5E5BE)
+private val CordelInk = Color(0xFF30271B)
+private val CordelAccent = Color(0xFF754925)
+private val CordelRule = Color(0xFFAF8753)
 
 private val prologueVerses = listOf(
     """O futuro trouxe engenho,
@@ -67,77 +81,137 @@ já começam a marchar.""",
 internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     val isIntro = beat == null
+    val title = beat?.title ?: "A primeira gota"
+    val subtitle = if (isIntro) "SERTÃO DE FERRO   ·   ${page + 1}/${prologueVerses.size}"
+        else "DEPOIS DA ONDA ${beat?.completedWave}"
+    val context = if (isIntro && page == 0)
+        "Pedra da Onça. O calor apertou, e as chuvas ficaram mais incertas." else null
+    val cue = beat?.nextCue ?: if (page == prologueVerses.lastIndex)
+        "Desvie os saqueadores. Proteja a cisterna." else null
+    val cta = when {
+        beat?.completedWave == 6 -> "Ver resultado"
+        !isIntro -> "Voltar ao tabuleiro"
+        page < prologueVerses.lastIndex -> "Continuar"
+        else -> "Ir ao tabuleiro"
+    }
+    val onNext: () -> Unit = { if (isIntro && page < prologueVerses.lastIndex) page++ else onClose() }
+    val onSkip = if (!isIntro || page < prologueVerses.lastIndex) onClose else null
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val wide = shouldSplitStory(maxWidth.value, maxHeight.value)
+            val short = maxHeight < 360.dp
+            val margin = if (short) 10.dp else 16.dp
+            val gap = if (short) 8.dp else 12.dp
+            val frame = MaterialTheme.shapes.large
+            val card = Modifier
+                .padding(horizontal = margin, vertical = margin)
+                .widthIn(max = 920.dp)
+                .fillMaxWidth()
+                .heightIn(max = if (wide) 490.dp else 720.dp)
+                .clip(frame)
+                .background(Brush.verticalGradient(listOf(CordelPaper, Color(0xFFE4CB96))))
+                .border(1.dp, CordelRule, frame)
+                .padding(gap)
+                .testTag("story_prologue")
+            val paper: @Composable (Modifier) -> Unit = { modifier ->
+                CordelPage(modifier, subtitle, title, context, beat?.verses ?: prologueVerses[page], cue, cta, onNext, onSkip, short)
+            }
+            if (wide) {
+                Row(card.fillMaxHeight(0.94f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    LuziaIllustration(Modifier.weight(1.12f).fillMaxHeight())
+                    paper(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                Column(card.fillMaxHeight(0.92f), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    val illustrationHeight = (maxHeight * if (short) 0.20f else 0.32f)
+                        .coerceIn(60.dp, 266.dp)
+                    LuziaIllustration(Modifier.fillMaxWidth().height(illustrationHeight))
+                    paper(Modifier.weight(1f).fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LuziaIllustration(modifier: Modifier) {
     val ripple by rememberInfiniteTransition(label = "água").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1800), RepeatMode.Restart),
         label = "primeira gota",
     )
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    val artShape = MaterialTheme.shapes.medium
+    Box(
+        modifier = modifier.clip(artShape).background(Color(0xFFE4C997))
+            .border(1.dp, CordelRule, artShape).padding(3.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.88f)
-                .background(Color(0xFF25251C), MaterialTheme.shapes.large)
-                .padding(12.dp)
-                .testTag("story_prologue"),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        Image(
+            painter = painterResource(R.drawable.pedra_da_onca_luzia),
+            contentDescription = "Luzia junto à cisterna de Pedra da Onça",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+        )
+        Canvas(Modifier.align(Alignment.BottomEnd).padding(7.dp).size(18.dp)) {
+            drawOval(
+                color = Color(0xFF267186).copy(alpha = (1f - ripple) * 0.8f),
+                topLeft = Offset(size.width * (0.5f - ripple * 0.5f), size.height * (0.6f - ripple * 0.24f)),
+                size = Size(size.width * ripple, size.height * ripple * 0.48f),
+                style = Stroke(width = 1.3.dp.toPx()),
+            )
+            drawCircle(Color(0xFF24788C), size.minDimension * 0.10f, center)
+        }
+    }
+}
+
+@Composable
+private fun CordelPage(
+    modifier: Modifier,
+    subtitle: String,
+    title: String,
+    context: String?,
+    verses: String,
+    cue: String?,
+    cta: String,
+    onNext: () -> Unit,
+    onSkip: (() -> Unit)?,
+    short: Boolean,
+) {
+    val typography = MaterialTheme.typography
+    val sheet = MaterialTheme.shapes.medium
+    Column(
+        modifier.clip(sheet)
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFF2D2), CordelPaper)))
+            .border(1.dp, CordelRule, sheet)
+            .padding(horizontal = if (short) 9.dp else 14.dp, vertical = if (short) 5.dp else 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFF433E29)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.pedra_da_onca_luzia),
-                    contentDescription = "Luzia junto à cisterna de Pedra da Onça",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
-                Canvas(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(22.dp)) {
-                    drawOval(
-                        color = Color(0xFF72DBFF).copy(alpha = (1f - ripple) * 0.8f),
-                        topLeft = Offset(size.width * (0.5f - ripple * 0.5f), size.height * (0.6f - ripple * 0.24f)),
-                        size = Size(size.width * ripple, size.height * ripple * 0.48f),
-                        style = Stroke(width = 1.3.dp.toPx()),
-                    )
-                    drawCircle(Color(0xFFA1E5FF), size.minDimension * 0.10f, Offset(center.x, center.y))
+            Text(subtitle, style = typography.labelMedium, color = CordelAccent)
+            Text(title, style = typography.headlineSmall, color = CordelInk, fontFamily = FontFamily.Serif)
+            if (context != null) Text(context, style = typography.bodySmall, color = CordelInk)
+            Text(verses, style = typography.bodyLarge, color = CordelInk, fontFamily = FontFamily.Serif)
+            if (cue != null) Text(cue, style = typography.labelLarge, color = Color(0xFF275662))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
+            if (onSkip != null) {
+                TextButton(onClick = onSkip, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Pular", color = CordelAccent)
                 }
             }
-            Column(Modifier.weight(1.2f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(if (isIntro) "SERTÃO DE FERRO  ·  ${page + 1}/${prologueVerses.size}" else "DEPOIS DA ONDA ${beat?.completedWave}",
-                        style = MaterialTheme.typography.labelMedium, color = Color(0xFFF4D68D))
-                    Text(beat?.title ?: "A primeira gota", style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                    if (isIntro && page == 0) {
-                        Text("Pedra da Onça. O calor apertou, e as chuvas ficaram mais incertas.",
-                            style = MaterialTheme.typography.bodySmall, color = Color(0xFFDDD4B7))
-                    }
-                    Text(beat?.verses ?: prologueVerses[page], style = MaterialTheme.typography.bodyMedium, color = Color(0xFFF4EAD5))
-                    if (beat != null || page == prologueVerses.lastIndex) {
-                        Text(beat?.nextCue ?: "Desvie os saqueadores. Proteja a cisterna.", style = MaterialTheme.typography.labelLarge,
-                            color = Color(0xFF95E1F5))
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    if (beat != null || page < prologueVerses.lastIndex) {
-                        TextButton(onClick = onClose) { Text("Pular", color = Color(0xFFF4D68D)) }
-                    }
-                    Button(onClick = { if (isIntro && page < prologueVerses.lastIndex) page++ else onClose() }) {
-                        Text(when {
-                            beat?.completedWave == 6 -> "Ver resultado"
-                            !isIntro -> "Voltar ao tabuleiro"
-                            page < prologueVerses.lastIndex -> "Continuar"
-                            else -> "Ir ao tabuleiro"
-                        })
-                    }
-                }
-            }
+            Button(
+                onClick = onNext,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CordelAccent, contentColor = Color.White),
+            ) { Text(cta) }
         }
     }
 }
