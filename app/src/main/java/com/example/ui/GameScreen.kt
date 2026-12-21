@@ -10,10 +10,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,8 +104,6 @@ fun GameScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .testTag("gameplay_full_stage"),
         ) {
-            val isTabletLandscape = maxWidth >= 840.dp && maxWidth > maxHeight
-            val isTabletPortrait = maxWidth >= 600.dp && !isTabletLandscape
             val handleTileTap: (com.example.game.GridPos) -> Unit = { tile ->
                 val target = fieldTap(
                     phase = state.phase,
@@ -129,85 +128,64 @@ fun GameScreen(
                 }
             }
 
-            if (isTabletLandscape) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BoardSection(
-                        state = state,
-                        config = config,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        placementTool = placementTool,
-                        onTileTapped = handleTileTap,
-                    )
-                    TabletSidePanel(
-                        state = state,
-                        config = config,
-                        tool = placementTool,
-                        hint = placementHint,
-                        onTool = { selected ->
-                            viewModel.onClearSelection()
-                            placementHint = null
-                            placementTool = if (placementTool == selected) PlacementTool.NONE else selected
-                        },
-                        onPlaceBlock = viewModel::onPlaceBlock,
-                        onBuildTower = viewModel::onBuildTower,
-                        onUpgrade = viewModel::onUpgradeTower,
-                        onStart = { resetTools(); viewModel.onStartWave() },
-                        onUndo = { placementHint = null; viewModel.onUndo() },
-                        onRetry = { resetTools(); viewModel.onRetryWave() },
-                        onSpeed = viewModel::onToggleSpeed,
-                        onOpenStory = { storyScene = 0 },
-                        onRestart = { showRestartDialog = true },
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = if (isTabletPortrait) 12.dp else 4.dp,
-                            vertical = if (isTabletPortrait) 10.dp else 2.dp,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(if (isTabletPortrait) 8.dp else 2.dp),
-                ) {
-                    FieldHud(
-                        state = state,
-                        config = config,
-                        onOpenStory = { storyScene = 0 },
-                        onRestart = { showRestartDialog = true },
-                    )
-                    BoardSection(
-                        state = state,
-                        config = config,
-                        modifier = Modifier.weight(1f),
-                        placementTool = placementTool,
-                        onTileTapped = handleTileTap,
-                    )
-                    FieldControls(
-                        state = state,
-                        config = config,
-                        tool = placementTool,
-                        hint = placementHint,
-                        onTool = { selected ->
-                            viewModel.onClearSelection()
-                            placementHint = null
-                            placementTool = if (placementTool == selected) PlacementTool.NONE else selected
-                        },
-                        onPlaceBlock = viewModel::onPlaceBlock,
-                        onBuildTower = viewModel::onBuildTower,
-                        onUpgrade = viewModel::onUpgradeTower,
-                        onStart = { resetTools(); viewModel.onStartWave() },
-                        onUndo = { placementHint = null; viewModel.onUndo() },
-                        onRetry = { resetTools(); viewModel.onRetryWave() },
-                        onSpeed = viewModel::onToggleSpeed,
-                    )
+            val wideFooter = maxWidth >= 840.dp
+            val statusWidth = (maxWidth * 0.29f).coerceIn(240.dp, 320.dp)
+
+            val statusBar: @Composable () -> Unit = {
+                FieldHud(
+                    state = state,
+                    config = config,
+                    onOpenStory = { storyScene = 0 },
+                    onRestart = { showRestartDialog = true },
+                )
+            }
+            val toolsBar: @Composable () -> Unit = {
+                FieldControls(
+                    state = state,
+                    config = config,
+                    tool = placementTool,
+                    hint = placementHint,
+                    onTool = { selected ->
+                        viewModel.onClearSelection()
+                        placementHint = null
+                        placementTool = if (placementTool == selected) PlacementTool.NONE else selected
+                    },
+                    onPlaceBlock = viewModel::onPlaceBlock,
+                    onBuildTower = viewModel::onBuildTower,
+                    onUpgrade = viewModel::onUpgradeTower,
+                    onStart = { resetTools(); viewModel.onStartWave() },
+                    onUndo = { placementHint = null; viewModel.onUndo() },
+                    onRetry = { resetTools(); viewModel.onRetryWave() },
+                    onSpeed = viewModel::onToggleSpeed,
+                )
+            }
+
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                BoardSection(
+                    state = state,
+                    config = config,
+                    modifier = Modifier.weight(1f),
+                    placementTool = placementTool,
+                    onTileTapped = handleTileTap,
+                )
+                val footer = Modifier.fillMaxWidth().testTag("gameplay_bottom_hud")
+                if (wideFooter) {
+                    Row(
+                        modifier = footer,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(statusWidth)) { statusBar() }
+                        Box(Modifier.weight(1f)) { toolsBar() }
+                    }
+                } else {
+                    Column(footer, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        statusBar()
+                        toolsBar()
+                    }
                 }
             }
         }
