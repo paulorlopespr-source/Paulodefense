@@ -69,12 +69,10 @@ import com.example.ui.theme.MintShield
 import com.example.ui.theme.OrangeDamage
 import com.example.ui.theme.RedInvalid
 import com.example.ui.theme.RoseEnemy
-import com.example.ui.theme.SkyCore
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate400
 import com.example.ui.theme.Slate600
 import com.example.ui.theme.Slate700
-import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate850
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
@@ -109,7 +107,7 @@ fun BoardSection(
     ) {
         val maxCellW = (maxWidth - 8.dp) / config.cols
         val maxCellH = (maxHeight - 8.dp) / config.rows
-        val cellSizeDp = min(maxCellW, maxCellH).coerceAtLeast(36.dp)
+        val cellSizeDp = min(maxCellW, maxCellH).coerceAtLeast(1.dp)
         val boardWidth = cellSizeDp * config.cols
         val boardHeight = cellSizeDp * config.rows
 
@@ -153,7 +151,9 @@ fun BoardSection(
                 val cellH = size.height / config.rows
                 val cell = minOf(cellW, cellH)
 
-                // 1. Fundo das casas e grade de planta baixa
+                drawCaatingaTerrain(cell)
+
+                // 1. Casas e grade por cima do cenário, sem caminho pintado
                 drawGridCells(config, state, cellW, cellH)
 
                 // 2. Rota ativa (calculada pelo BFS) + setas animadas
@@ -238,26 +238,7 @@ fun BoardSection(
                     val boxSize = cell * 0.44f
                     val hpFrac = (enemy.hp / enemy.maxHp).coerceIn(0f, 1f)
 
-                    // Sombra sutil
-                    drawRoundRect(
-                        color = Slate950.copy(alpha = 0.45f),
-                        topLeft = Offset(cx - boxSize / 2f, cy - boxSize / 2f + 3f),
-                        size = Size(boxSize, boxSize),
-                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                    )
-
-                    // Corpo geométrico provisório
-                    val bodyColor = when {
-                        enemy.hitFlashSec > 0f -> Slate100
-                        enemy.isSlowed -> Color(0xFFBE123C)
-                        else -> RoseEnemy
-                    }
-                    drawRoundRect(
-                        color = bodyColor,
-                        topLeft = Offset(cx - boxSize / 2f, cy - boxSize / 2f),
-                        size = Size(boxSize, boxSize),
-                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                    )
+                    drawRaider(Offset(cx, cy), boxSize, enemy.id, enemy.hitFlashSec > 0f, animPhase)
 
                     // Borda azul quando sob Lentidão
                     if (enemy.isSlowed) {
@@ -446,7 +427,7 @@ private fun DrawScope.drawGridCells(
                 // Alternância sutil para legibilidade espacial
                 if ((c + r) % 2 == 0) {
                     drawRect(
-                        color = Slate800.copy(alpha = 0.35f),
+                        color = Color(0xFFFCEDC8).copy(alpha = 0.06f),
                         topLeft = Offset(left, top),
                         size = Size(cellW, cellH),
                     )
@@ -455,7 +436,7 @@ private fun DrawScope.drawGridCells(
 
             // Linhas da grade
             drawRect(
-                color = Slate700.copy(alpha = 0.45f),
+                color = Color(0xFF584D3F).copy(alpha = 0.40f),
                 topLeft = Offset(left, top),
                 size = Size(cellW, cellH),
                 style = Stroke(width = 1.dp.toPx()),
@@ -480,6 +461,13 @@ private fun DrawScope.drawPathRibbon(
         val pt = cellCenter(path[i], cellW, cellH)
         p.lineTo(pt.x, pt.y)
     }
+
+    drawPath(
+        path = p,
+        color = Color(0xFF30291D).copy(alpha = if (isPreview) 0.78f else 0.52f),
+        style = Stroke(width = if (isPreview) 6.dp.toPx() else minOf(cellW, cellH) * 0.42f,
+            cap = StrokeCap.Round, join = StrokeJoin.Round),
+    )
 
     if (isPreview) {
         drawPath(
@@ -556,7 +544,7 @@ private fun DrawScope.drawPlacedBlock(pos: GridPos, cellW: Float, cellH: Float) 
         cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
     )
     drawRoundRect(
-        color = Slate400,
+        color = Color(0xFFB28A67),
         topLeft = Offset(left, top),
         size = Size(w, h - 3.dp.toPx()),
         cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
@@ -647,7 +635,7 @@ private fun DrawScope.drawEntryAndCore(
         topLeft = Offset(entryCenter.x - eLayout.size.width / 2f, entryCenter.y - eLayout.size.height / 2f),
     )
 
-    // Núcleo (C)
+    // Cisterna no mesmo ponto do núcleo do motor.
     val coreCenter = cellCenter(config.core, cellW, cellH)
     if (hasShield) {
         val pulseR = cell * (0.40f + 0.05f * sin(animPhase * Math.PI * 2).toFloat())
@@ -663,22 +651,7 @@ private fun DrawScope.drawEntryAndCore(
             style = Stroke(width = 2.dp.toPx()),
         )
     }
-    val hexPath = Path().apply {
-        val r = cell * 0.32f
-        for (i in 0 until 6) {
-            val angle = Math.toRadians((60 * i - 30).toDouble())
-            val x = coreCenter.x + r * cos(angle).toFloat()
-            val y = coreCenter.y + r * sin(angle).toFloat()
-            if (i == 0) moveTo(x, y) else lineTo(x, y)
-        }
-        close()
-    }
-    drawPath(hexPath, color = SkyCore)
-    val nLayout = textMeasurer.measure("N", labelStyle)
-    drawText(
-        nLayout,
-        topLeft = Offset(coreCenter.x - nLayout.size.width / 2f, coreCenter.y - nLayout.size.height / 2f),
-    )
+    drawCistern(coreCenter, cell)
 }
 
 private fun DrawScope.drawTower(

@@ -40,7 +40,7 @@ class GameEngineTest {
         // Bloquear (3,2) força uma curva real e aumenta o caminho no tabuleiro horizontal 8x6
         val curvedPath = Pathfinder.findShortestPath(config, setOf(GridPos(3, 2)))!!
         assertNotEquals(basePath, curvedPath)
-        assertTrue("Curva deve aumentar a rota", curvedPath.size > basePath.size)
+        assertEquals("Rota após o desvio", 9, curvedPath.size - 1)
         assertFalse(GridPos(3, 2) in curvedPath)
 
         // Desempate fixo: calcular repetidamente retorna exatamente a mesma rota

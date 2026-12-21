@@ -1,0 +1,51 @@
+package com.example
+
+import android.content.Context
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.game.GameConfig
+import com.example.game.GameStorage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PedraDaOncaTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    @Test
+    fun prologoReabreEPrimeiroBlocoDesviaRota() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // This instrumentation test is intended only for an isolated test installation.
+        context.getSharedPreferences("sertao_story", Context.MODE_PRIVATE).edit().clear().commit()
+        GameStorage(context, GameConfig()).clear()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithTag("story_prologue").assertIsDisplayed()
+            compose.onNodeWithText("Pular").performClick()
+            compose.onNodeWithTag("story_prologue").assertDoesNotExist()
+            compose.onNodeWithTag("story_button").performClick()
+            compose.onNodeWithTag("story_prologue").assertIsDisplayed()
+            compose.onNodeWithText("Pular").performClick()
+
+            compose.onNodeWithText("Rota: 7 casas").assertIsDisplayed()
+            compose.onNodeWithTag("game_board").performTouchInput {
+                click(Offset(width * 3.5f / 8, height * 2.5f / 6))
+            }
+            compose.onNodeWithText("Rota: 7 → 9 (+2)").assertIsDisplayed()
+            compose.onNodeWithTag("confirm_place_block_button").performClick()
+            compose.onNodeWithText("Rota: 9 casas").assertIsDisplayed()
+            compose.onNodeWithTag("undo_button").performClick()
+            compose.onNodeWithText("Rota: 7 casas").assertIsDisplayed()
+        }
+    }
+}

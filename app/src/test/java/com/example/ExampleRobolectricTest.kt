@@ -24,7 +24,7 @@ class ExampleRobolectricTest {
     fun `nome do aplicativo em portugues`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("Rota Defesa", appName)
+        assertEquals("Sertão de Ferro", appName)
     }
 
     @Test

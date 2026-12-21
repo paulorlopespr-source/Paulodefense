@@ -83,6 +83,7 @@ fun TopHudBar(
     state: GameState,
     config: GameConfig,
     onRequestRestart: () -> Unit,
+    onOpenStory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -116,6 +117,14 @@ fun TopHudBar(
                     )
                 }
 
+                TextButton(
+                    onClick = onOpenStory,
+                    enabled = state.phase != GamePhase.WAVE_RUNNING,
+                    modifier = Modifier.testTag("story_button"),
+                ) {
+                    Text("Cordel", color = AmberLight)
+                }
+
                 IconButton(
                     onClick = onRequestRestart,
                     modifier = Modifier.testTag("restart_button"),
@@ -140,7 +149,7 @@ fun TopHudBar(
                     icon = Icons.Rounded.Favorite,
                     value = if (state.reinforcementChargeAvailable) "${state.coreHp}+1" else "${state.coreHp}",
                     tint = if (state.reinforcementChargeAvailable) MintShield else RoseEnemy,
-                    contentDesc = "Vida do núcleo ${state.coreHp}" +
+                    contentDesc = "Água da cisterna ${state.coreHp}" +
                         if (state.reinforcementChargeAvailable) ", reforço ativo" else "",
                     testTag = "hud_hp",
                 )
@@ -713,7 +722,7 @@ fun OutcomeOverlay(
                             modifier = Modifier.size(32.dp),
                         )
                         Text(
-                            text = "Núcleo destruído",
+                            text = "Cisterna perdida",
                             style = MaterialTheme.typography.headlineSmall,
                             color = RoseEnemy,
                         )
