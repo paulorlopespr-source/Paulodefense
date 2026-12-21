@@ -102,16 +102,30 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val isTablet = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxHeight >= 800.dp)
             val wide = shouldSplitStory(maxWidth.value, maxHeight.value)
             val short = maxHeight < 360.dp
-            val margin = if (short) 10.dp else 16.dp
-            val gap = if (short) 8.dp else 12.dp
+            val margin = when {
+                isTablet -> 28.dp
+                short -> 10.dp
+                else -> 16.dp
+            }
+            val gap = when {
+                isTablet -> 18.dp
+                short -> 8.dp
+                else -> 12.dp
+            }
             val frame = MaterialTheme.shapes.large
             val card = Modifier
                 .padding(horizontal = margin, vertical = margin)
-                .widthIn(max = 920.dp)
+                .widthIn(max = if (isTablet) 1040.dp else 920.dp)
                 .fillMaxWidth()
-                .heightIn(max = if (wide) 490.dp else 720.dp)
+                .heightIn(max = when {
+                    wide && isTablet -> 620.dp
+                    wide -> 490.dp
+                    isTablet -> 920.dp
+                    else -> 720.dp
+                })
                 .clip(frame)
                 .background(Brush.verticalGradient(listOf(CordelPaper, Color(0xFFE4CB96))))
                 .border(1.dp, CordelRule, frame)
@@ -120,8 +134,11 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
             val paper: @Composable (Modifier) -> Unit = { modifier ->
                 CordelPage(modifier, subtitle, title, context, beat?.verses ?: prologueVerses[page], cue, cta, onNext, onSkip, short)
             }
-            val illustrationHeight = (maxHeight * if (short) 0.20f else 0.32f)
-                .coerceIn(60.dp, 266.dp)
+            val illustrationHeight = (maxHeight * when {
+                short -> 0.20f
+                isTablet -> 0.40f
+                else -> 0.32f
+            }).coerceIn(60.dp, if (isTablet) 400.dp else 266.dp)
             if (wide) {
                 Row(card.fillMaxHeight(0.94f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     LuziaIllustration(Modifier.weight(1.12f).fillMaxHeight())

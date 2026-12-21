@@ -6,8 +6,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -94,66 +97,119 @@ fun GameScreen(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
                 .testTag("gameplay_full_stage"),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            FieldHud(
-                state = state,
-                config = config,
-                onOpenStory = { storyScene = 0 },
-                onRestart = { showRestartDialog = true },
-            )
-            BoardSection(
-                state = state,
-                config = config,
-                modifier = Modifier.weight(1f),
-                placementTool = placementTool,
-                onTileTapped = { tile ->
-                    val target = fieldTap(
-                        phase = state.phase,
-                        tool = placementTool,
-                        towerSlot = tile in config.towerSlots,
-                        occupiedByTower = state.towers.any { it.pos == tile },
-                    )
-                    when (target) {
-                        FieldTap.INSPECT, FieldTap.PREVIEW -> {
-                            placementHint = null
-                            viewModel.onTileTapped(tile)
-                        }
-                        FieldTap.CHOOSE_TOOL, FieldTap.WRONG_TILE -> {
-                            viewModel.onClearSelection()
-                            placementHint = when (placementTool) {
-                                PlacementTool.NONE -> "Escolha primeiro Bloco ou Torre na faixa abaixo."
-                                PlacementTool.BLOCK -> "Essa base é reservada às torres. Escolha outra casa."
-                                PlacementTool.TOWER -> "A torre só encaixa numa base marcada com +."
-                            }
-                        }
-                        FieldTap.IGNORE -> Unit
+            val isTabletLandscape = maxWidth >= 840.dp && maxWidth > maxHeight
+            val isTabletPortrait = maxWidth >= 600.dp && !isTabletLandscape
+            val handleTileTap: (com.example.game.GridPos) -> Unit = { tile ->
+                val target = fieldTap(
+                    phase = state.phase,
+                    tool = placementTool,
+                    towerSlot = tile in config.towerSlots,
+                    occupiedByTower = state.towers.any { it.pos == tile },
+                )
+                when (target) {
+                    FieldTap.INSPECT, FieldTap.PREVIEW -> {
+                        placementHint = null
+                        viewModel.onTileTapped(tile)
                     }
-                },
-            )
-            FieldControls(
-                state = state,
-                config = config,
-                tool = placementTool,
-                hint = placementHint,
-                onTool = { selected ->
-                    viewModel.onClearSelection()
-                    placementHint = null
-                    placementTool = if (placementTool == selected) PlacementTool.NONE else selected
-                },
-                onPlaceBlock = viewModel::onPlaceBlock,
-                onBuildTower = viewModel::onBuildTower,
-                onUpgrade = viewModel::onUpgradeTower,
-                onStart = { resetTools(); viewModel.onStartWave() },
-                onUndo = { placementHint = null; viewModel.onUndo() },
-                onRetry = { resetTools(); viewModel.onRetryWave() },
-                onSpeed = viewModel::onToggleSpeed,
-            )
+                    FieldTap.CHOOSE_TOOL, FieldTap.WRONG_TILE -> {
+                        viewModel.onClearSelection()
+                        placementHint = when (placementTool) {
+                            PlacementTool.NONE -> "Escolha primeiro Bloco ou Torre na faixa abaixo."
+                            PlacementTool.BLOCK -> "Essa base é reservada às torres. Escolha outra casa."
+                            PlacementTool.TOWER -> "A torre só encaixa numa base marcada com +."
+                        }
+                    }
+                    FieldTap.IGNORE -> Unit
+                }
+            }
+
+            if (isTabletLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BoardSection(
+                        state = state,
+                        config = config,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        placementTool = placementTool,
+                        onTileTapped = handleTileTap,
+                    )
+                    TabletSidePanel(
+                        state = state,
+                        config = config,
+                        tool = placementTool,
+                        hint = placementHint,
+                        onTool = { selected ->
+                            viewModel.onClearSelection()
+                            placementHint = null
+                            placementTool = if (placementTool == selected) PlacementTool.NONE else selected
+                        },
+                        onPlaceBlock = viewModel::onPlaceBlock,
+                        onBuildTower = viewModel::onBuildTower,
+                        onUpgrade = viewModel::onUpgradeTower,
+                        onStart = { resetTools(); viewModel.onStartWave() },
+                        onUndo = { placementHint = null; viewModel.onUndo() },
+                        onRetry = { resetTools(); viewModel.onRetryWave() },
+                        onSpeed = viewModel::onToggleSpeed,
+                        onOpenStory = { storyScene = 0 },
+                        onRestart = { showRestartDialog = true },
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = if (isTabletPortrait) 12.dp else 4.dp,
+                            vertical = if (isTabletPortrait) 10.dp else 2.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (isTabletPortrait) 8.dp else 2.dp),
+                ) {
+                    FieldHud(
+                        state = state,
+                        config = config,
+                        onOpenStory = { storyScene = 0 },
+                        onRestart = { showRestartDialog = true },
+                    )
+                    BoardSection(
+                        state = state,
+                        config = config,
+                        modifier = Modifier.weight(1f),
+                        placementTool = placementTool,
+                        onTileTapped = handleTileTap,
+                    )
+                    FieldControls(
+                        state = state,
+                        config = config,
+                        tool = placementTool,
+                        hint = placementHint,
+                        onTool = { selected ->
+                            viewModel.onClearSelection()
+                            placementHint = null
+                            placementTool = if (placementTool == selected) PlacementTool.NONE else selected
+                        },
+                        onPlaceBlock = viewModel::onPlaceBlock,
+                        onBuildTower = viewModel::onBuildTower,
+                        onUpgrade = viewModel::onUpgradeTower,
+                        onStart = { resetTools(); viewModel.onStartWave() },
+                        onUndo = { placementHint = null; viewModel.onUndo() },
+                        onRetry = { resetTools(); viewModel.onRetryWave() },
+                        onSpeed = viewModel::onToggleSpeed,
+                    )
+                }
+            }
         }
 
         OutcomeOverlay(

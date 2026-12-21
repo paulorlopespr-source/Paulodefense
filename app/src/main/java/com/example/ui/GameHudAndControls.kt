@@ -75,7 +75,7 @@ fun OutcomeOverlay(
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 420.dp)
+                .widthIn(max = 480.dp)
                 .fillMaxWidth()
                 .testTag("outcome_overlay"),
             color = Slate850,
@@ -90,8 +90,8 @@ fun OutcomeOverlay(
             ),
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when (state.phase) {
