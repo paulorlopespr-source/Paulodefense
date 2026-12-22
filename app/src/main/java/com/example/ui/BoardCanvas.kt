@@ -267,6 +267,13 @@ internal fun BoardSection(
                     if(enemy.armorWeakeningPercent>0) {
                         drawCircle(Color(0xFF7DE943),boxSize*.70f,Offset(cx,cy),style=Stroke(2.2.dp.toPx()))
                     }
+                    if(state.towers.any{it.type==TowerType.CARCARA && enemy.id in it.markedEnemyIds}) {
+                        val mark=Offset(cx,cy-boxSize*.68f)
+                        val arm=boxSize*.18f
+                        drawCircle(Color(0xFF4FEDFF),arm,mark,style=Stroke(2.dp.toPx()))
+                        drawLine(Color(0xFFB8FCFF),mark-Offset(arm*1.4f,0f),mark+Offset(arm*1.4f,0f),strokeWidth=1.5.dp.toPx())
+                        drawLine(Color(0xFFB8FCFF),mark-Offset(0f,arm*1.4f),mark+Offset(0f,arm*1.4f),strokeWidth=1.5.dp.toPx())
+                    }
                     // Borda azul quando sob Lentidão
                     if (enemy.isSlowed) {
                         drawRoundRect(
@@ -309,7 +316,7 @@ internal fun BoardSection(
                         drawLine(Color(0xFFFFE5A2).copy(alpha=glow),from,to,strokeWidth=2.5.dp.toPx(),cap=StrokeCap.Round)
                         return@forEach
                     }
-                    val color = towerColor(proj.upgrade, isEmpty = false, type = proj.towerType)
+                    val color = if(proj.critical) Color(0xFF5EEBFF) else towerColor(proj.upgrade, isEmpty = false, type = proj.towerType)
                     drawCircle(
                         color = color,
                         radius = 4.dp.toPx(),
@@ -748,6 +755,11 @@ private fun DrawScope.drawTower(
         return
     }
 
+    if (tower.type == TowerType.CARCARA) {
+        drawCarcara(center, cell, tower)
+        return
+    }
+
     // Base escura
     drawCircle(
         color = Slate950,
@@ -1002,6 +1014,33 @@ private fun DrawScope.drawCaipora(center:Offset,cell:Float,tower:Tower) {
     drawCircle(green,span*.045f,p(0f,-.03f))
 }
 
+/** Approved raptor-statue fantasy support, not an attack tower. */
+private fun DrawScope.drawCarcara(center:Offset,cell:Float,tower:Tower){
+    val level=tower.level.coerceIn(1,4);val span=cell*.80f
+    fun p(x:Float,y:Float)=center+Offset(x*span,y*span)
+    fun rect(c:Color,x:Float,y:Float,w:Float,h:Float,r:Float=.04f)=drawRoundRect(c,p(x,y),Size(w*span,h*span),CornerRadius(r*span))
+    val gold=Color(0xFFD99A39);val cyan=Color(0xFF50DFFD);val wood=Color(0xFF7D4730)
+    val wing=when(level){1->wood;2->Color(0xFFC58634);3->Color(0xFF237F82);else->Color(0xFF3F5BB6)}
+    drawOval(Color(0xFF453329).copy(alpha=.48f),p(-.40f,.19f),Size(span*.81f,span*.24f))
+    rect(Color(0xFFA7784D),-.30f,.22f,.60f,.17f);rect(wood,-.13f,-.03f,.26f,.28f)
+    if(level>=2)rect(cyan,-.23f,.30f,.46f,.05f)
+    for(side in listOf(-1f,1f)){
+        val wingPath=Path().apply{
+            moveTo(p(0f,.05f).x,p(0f,.05f).y)
+            quadraticBezierTo(p(side*.48f,.04f).x,p(side*.48f,.04f).y,p(side*.43f,-.40f).x,p(side*.43f,-.40f).y)
+            quadraticBezierTo(p(side*.31f,-.17f).x,p(side*.31f,-.17f).y,p(0f,-.08f).x,p(0f,-.08f).y);close()}
+        drawPath(wingPath,wing);drawPath(wingPath,gold,style=Stroke(span*.024f))
+        if(level>=3)drawLine(gold,p(side*.08f,-.01f),p(side*.32f,-.17f),strokeWidth=span*.027f)
+    }
+    drawOval(Color(0xFF594335),p(-.19f,-.34f),Size(span*.40f,span*.31f))
+    drawOval(Color(0xFFFFE0B2),p(-.10f,-.29f),Size(span*.27f,span*.23f))
+    val beak=Path().apply{moveTo(p(.11f,-.29f).x,p(.11f,-.29f).y);lineTo(p(.30f,-.24f).x,p(.30f,-.24f).y);lineTo(p(.13f,-.19f).x,p(.13f,-.19f).y);close()}
+    drawPath(beak,gold)
+    drawCircle(cyan,span*.037f,p(.10f,-.235f));drawCircle(gold,span*.105f,p(0f,-.03f))
+    drawCircle(cyan,span*.075f,p(0f,-.03f))
+    if(tower.markedEnemyIds.isNotEmpty())drawCircle(cyan.copy(alpha=.5f),span*.22f,p(0f,-.03f),style=Stroke(span*.026f))
+}
+
 private fun cellCenter(pos: GridPos, cellW: Float, cellH: Float): Offset =
     Offset((pos.col + 0.5f) * cellW, (pos.row + 0.5f) * cellH)
 
@@ -1014,5 +1053,6 @@ fun towerColor(upgrade: TowerUpgrade?, isEmpty: Boolean, type: TowerType = Tower
     type == TowerType.WATCH -> Color(0xFFD1A2F1)
     type == TowerType.BOITATA -> Color(0xFFFFB849)
     type == TowerType.CAIPORA -> Color(0xFF80E342)
+    type == TowerType.CARCARA -> Color(0xFF5BDCF7)
     else -> BlueTower
 }

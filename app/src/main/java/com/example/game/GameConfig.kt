@@ -78,6 +78,8 @@ data class GameConfig(
     val boitataSlowDurationSec: Float = 2f,
     val boitataExpansionSec: Float = 0.8f,
     val caiporaDurationSec: Float = 2.5f,
+    val carcaraMarkDurationSec: Float = 2f,
+    val carcaraCritMultiplier: Float = 1.5f,
     val reinforcementUpgradeCost: Int = 30,
     val reinforcementCoreDamageReduction: Int = 1, // 1 vez por onda para toda a base
 
@@ -95,11 +97,13 @@ data class GameConfig(
         TowerConfig(TowerType.WATCH, "Costureira", 120, 14f, 3.50f, 0.30f, 78),
         TowerConfig(TowerType.BOITATA, "Boitatá", 150, 0f, 1.8f, 3f, 100),
         TowerConfig(TowerType.CAIPORA, "Caipora", 180, 0f, 1.8f, 3f, 100),
+        TowerConfig(TowerType.CARCARA, "Carcará", 110, 0f, 1.8f, 2f, 100),
     ).associateBy { it.id }
 
     fun towerConfig(type: TowerType, level: Int = 1): TowerConfig {
         val base = starterTowers.getValue(type)
         if (level <= 1) return base
+        if (type == TowerType.CARCARA) return base.copy(rangeCells=when(level.coerceIn(1,4)){2->2.3f;3->2.8f;else->3.3f})
         if (type == TowerType.CAIPORA) return base.copy(rangeCells = when(level.coerceIn(1,4)){2->2.2f;3->2.6f;else->3.0f})
         if (type == TowerType.BOITATA) return base.copy(rangeCells = when(level.coerceIn(1,4)){2->2.3f;3->2.8f;else->3.3f})
         if (type == TowerType.WATCH) return when (level.coerceIn(1,4)) {
@@ -124,6 +128,17 @@ data class GameConfig(
     fun towerUnlocked(type: TowerType, wave: Int): Boolean = true
     fun isArmored(enemy: EnemyKind, wave: Int): Boolean =
         wave >= 20 && (enemy == EnemyKind.ROBOT || enemy == EnemyKind.MECHA || enemy == EnemyKind.ARMORED)
+    fun carcaraCritChance(level:Int):Int = 5+5*level.coerceIn(1,4)
+    fun carcaraMarkCount(level:Int):Int = level.coerceIn(1,4)
+    // Stable seeded ordering / rolls: same wave, placement and clicks yield same retry results.
+    fun seededRank(wave:Int,towerId:String,enemyId:String,ordinal:Int):Int {
+        var n=wave*0x1F123BB5 xor towerId.hashCode() xor (enemyId.hashCode()*0x45d9f3b) xor (ordinal*0x9E3779B9.toInt())
+        n=(n xor (n ushr 16))*0x45d9f3b
+        n=(n xor (n ushr 16))*0x45d9f3b
+        return n xor (n ushr 16)
+    }
+    fun criticalHit(wave:Int,towerId:String,enemyId:String,shotOrdinal:Int,chance:Int):Boolean =
+        Math.floorMod(seededRank(wave,towerId,enemyId,shotOrdinal),100) < chance.coerceIn(0,25)
     fun caiporaWeakening(level: Int): Int = when(level.coerceIn(1,4)){1->25;2->35;3->45;else->55}
     fun enemyDamageFactor(tower: Tower, enemy: EnemyKind, wave: Int, weakenPercent: Int = 0): Float {
         if (!isArmored(enemy,wave)) return 1f
@@ -138,7 +153,7 @@ data class GameConfig(
         return 1f - (1f-factor) * (1f-weakenPercent.coerceIn(0,55)/100f)
     }
 
-    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if(tower.type==TowerType.CAIPORA) when(tower.level){1->65;2->95;3->135;else->null} else if (tower.type == TowerType.BOITATA) when(tower.level){1->50;2->75;3->105;else->null} else if (tower.type == TowerType.WATCH) when(tower.level) {
+    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if(tower.type==TowerType.CARCARA) when(tower.level){1->90;2->150;3->220;else->null} else if(tower.type==TowerType.CAIPORA) when(tower.level){1->65;2->95;3->135;else->null} else if (tower.type == TowerType.BOITATA) when(tower.level){1->50;2->75;3->105;else->null} else if (tower.type == TowerType.WATCH) when(tower.level) {
         1 -> 45
         2 -> 75
         3 -> 110
@@ -256,7 +271,9 @@ data class GameConfig(
             add(LEGACY_WAVES[4].copy(enemyCount = 7,
                 enemyKinds = List(6) { EnemyKind.RAIDER } + EnemyKind.BOSS))
             for (stage in 2..10) for (wave in 1..10) {
-                val count = (7 + wave / 2 + (stage - 2) / 2).coerceAtMost(16)
+                val globalWave = size + 1
+                val count = if(globalWave<=30) (7 + wave / 2 + (stage - 2) / 2).coerceAtMost(16)
+                    else (12 + (globalWave-31)/3).coerceAtMost(32)
                 val hp = 49f + (stage - 2) * 11f + wave * 4f
                 val speed = 0.96f + stage * 0.02f + wave * 0.007f
                 val kinds = List(count) { i ->

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -205,6 +206,7 @@ internal fun FieldControls(
                             TowerType.WATCH -> "Costureira: disparos rápidos. Toque num + ou numa casa."
                             TowerType.BOITATA -> "Boitatá: pulso circular que atrasa inimigos, sem dano."
                             TowerType.CAIPORA -> "Caipora: reduz a resistência da blindagem."
+                            TowerType.CARCARA -> "Carcará: marca inimigos para críticos."
                         }
                         else -> if (state.waveNumber > 30) "Blindagem crescente: arsenal avançado ainda em desenvolvimento." else if (state.waveNumber >= 20) "Robôs blindados resistem aos ataques comuns. Costureira: ataques rápidos." else "Use Bloco para desviar ou escolha uma defesa."
                     }
@@ -267,13 +269,13 @@ private fun WeaponInfo(state: GameState, config: GameConfig, tower: com.example.
     val interval = { n: Float -> "%.2f".format(java.util.Locale.ROOT,n).replace('.',',') }
     Row(Modifier.fillMaxWidth().testTag("parabelo_stats"), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(if(type==TowerType.CAIPORA) "Caipora N$level · Enfraquece ${config.caiporaWeakening(level)}% da blindagem / 2,5s · Área ${interval(stats.rangeCells)} · Pulso 3s · Precisão N/A" else if(type==TowerType.BOITATA) "Boitatá N$level · Lentidão 30% / 2s · Área ${interval(stats.rangeCells)} · Pulso a cada 3s · Precisão N/A" else "${stats.label} N$level · Dano ${effectiveDamage.toInt()} · ${interval(stats.fireIntervalSec)}s (${interval(1f/stats.fireIntervalSec)}/s) · Alcance ${interval(stats.rangeCells)} · Precisão ${stats.accuracy}%",
+        Text(if(type==TowerType.CARCARA) "Carcará N$level · ${config.carcaraMarkCount(level)} alvo(s) · ${config.carcaraCritChance(level)}% crítico · +50% dano · Área ${interval(stats.rangeCells)}" else if(type==TowerType.CAIPORA) "Caipora N$level · Enfraquece ${config.caiporaWeakening(level)}% da blindagem / 2,5s · Área ${interval(stats.rangeCells)} · Pulso 3s · Precisão N/A" else if(type==TowerType.BOITATA) "Boitatá N$level · Lentidão 30% / 2s · Área ${interval(stats.rangeCells)} · Pulso a cada 3s · Precisão N/A" else "${stats.label} N$level · Dano ${effectiveDamage.toInt()} · ${interval(stats.fireIntervalSec)}s (${interval(1f/stats.fireIntervalSec)}/s) · Alcance ${interval(stats.rangeCells)} · Precisão ${stats.accuracy}%",
             modifier = Modifier.weight(1f), color = AmberLight, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (tower != null && next != null && nextStats != null) {
             val locked = state.phase != GamePhase.PLANNING || tower.lastLevelWave == state.waveNumber
             TextButton(onClick = { onLevel(tower.pos) }, enabled = !locked && state.coins >= next,
-                modifier = Modifier.testTag(when(type){TowerType.BASIC->"parabelo_level_button";TowerType.IMPACT->"solar_level_button";TowerType.WATCH->"costureira_level_button";TowerType.BOITATA->"boitata_level_button";TowerType.CAIPORA->"caipora_level_button"}), contentPadding = PaddingValues(horizontal=4.dp)) {
-                Text(if (locked) "Próxima onda" else if(type==TowerType.CAIPORA) "N${level+1} · $next moedas · ${config.caiporaWeakening(level+1)}% · Área ${interval(nextStats.rangeCells)}" else if(type==TowerType.BOITATA) "N${level+1} · $next moedas · Área ${interval(nextStats.rangeCells)}" else "N${level+1} · $next moedas · +${(nextStats.damage-stats.damage).toInt()} dano · ${interval(nextStats.fireIntervalSec)}s", maxLines=2)
+                modifier = Modifier.testTag(when(type){TowerType.BASIC->"parabelo_level_button";TowerType.IMPACT->"solar_level_button";TowerType.WATCH->"costureira_level_button";TowerType.BOITATA->"boitata_level_button";TowerType.CAIPORA->"caipora_level_button";TowerType.CARCARA->"carcara_level_button"}), contentPadding = PaddingValues(horizontal=4.dp)) {
+                Text(if (locked) "Próxima onda" else if(type==TowerType.CARCARA) "N${level+1} · $next moedas · ${config.carcaraMarkCount(level+1)} alvos · ${config.carcaraCritChance(level+1)}%" else if(type==TowerType.CAIPORA) "N${level+1} · $next moedas · ${config.caiporaWeakening(level+1)}% · Área ${interval(nextStats.rangeCells)}" else if(type==TowerType.BOITATA) "N${level+1} · $next moedas · Área ${interval(nextStats.rangeCells)}" else "N${level+1} · $next moedas · +${(nextStats.damage-stats.damage).toInt()} dano · ${interval(nextStats.fireIntervalSec)}s", maxLines=2)
             }
         } else if (tower != null && level == 4) Text("MÁX.", color = MintShield, style = MaterialTheme.typography.labelMedium)
         else if (tower == null) Text("${stats.costCoins} moedas", color = AmberLight, style = MaterialTheme.typography.labelMedium)
@@ -339,39 +341,47 @@ private fun ArsenalStrip(
     onUpgrade: (GridPos, TowerUpgrade) -> Unit,
 ) {
     val editable = state.phase == GamePhase.PLANNING
-    Row(modifier.testTag("arsenal_strip"), horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        ArsenalTile(
-            modifier = Modifier.weight(1f),
-            name = "Bloco", detail = "${state.blocksRemaining} disp.",
-            icon = Icons.Rounded.GridView, selected = tool == PlacementTool.BLOCK,
-            enabled = editable && (state.blocksRemaining > 0 || tool == PlacementTool.BLOCK),
-            tag = "tool_block", onClick = onBlock,
-        )
-        TowerType.entries.forEach { type ->
-            val spec = config.towerConfig(type)
-            val icon = when (type) {
-                TowerType.BASIC -> Icons.Rounded.Shield
-                TowerType.IMPACT -> Icons.Rounded.FlashOn
-                TowerType.WATCH -> Icons.Rounded.MyLocation
-                TowerType.BOITATA -> Icons.Rounded.FlashOn
-                TowerType.CAIPORA -> Icons.Rounded.Shield
+    val blockTile: @Composable RowScope.() -> Unit = {
+        ArsenalTile(modifier=Modifier.weight(1f),name="Bloco",detail="${state.blocksRemaining} disp.",
+            icon=Icons.Rounded.GridView,selected=tool==PlacementTool.BLOCK,
+            enabled=editable && (state.blocksRemaining>0||tool==PlacementTool.BLOCK),
+            tag="tool_block",onClick=onBlock)
+    }
+    val towerTile: @Composable RowScope.(TowerType) -> Unit = { type ->
+        val spec=config.towerConfig(type)
+        val icon=when(type){
+            TowerType.BASIC->Icons.Rounded.Shield;TowerType.IMPACT->Icons.Rounded.FlashOn
+            TowerType.WATCH->Icons.Rounded.MyLocation;TowerType.BOITATA->Icons.Rounded.FlashOn
+            TowerType.CAIPORA->Icons.Rounded.Shield;TowerType.CARCARA->Icons.Rounded.MyLocation
+        }
+        ArsenalTile(modifier=Modifier.weight(1f),name=spec.label,detail="${spec.costCoins} moedas",icon=icon,
+            selected=tool==PlacementTool.TOWER&&chosenTower==type,
+            enabled=editable&&(state.coins>=spec.costCoins||(tool==PlacementTool.TOWER&&chosenTower==type)),
+            tag="tool_tower_${type.name.lowercase()}",onClick={onSelectTower(type)})
+    }
+    val history: @Composable RowScope.() -> Unit = {
+        IconButton(onClick=onUndo,enabled=editable&&state.canUndo,modifier=Modifier.testTag("undo_button")){
+            Icon(Icons.AutoMirrored.Rounded.Undo,contentDescription="Desfazer última ação do turno")
+        }
+        if(editable&&state.checkpoint?.waveNumber==state.waveNumber){
+            TextButton(onClick=onRetry,modifier=Modifier.testTag("retry_wave_button"),
+                contentPadding=PaddingValues(horizontal=4.dp)){Text("Repetir")}
+        }
+    }
+    BoxWithConstraints(modifier.testTag("arsenal_strip")) {
+        if(maxWidth>=1000.dp){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
+                blockTile();TowerType.entries.forEach{towerTile(it)};history()
             }
-            ArsenalTile(
-                modifier = Modifier.weight(1f),
-                name = spec.label, detail = "${spec.costCoins} moedas", icon = icon,
-                selected = tool == PlacementTool.TOWER && chosenTower == type,
-                enabled = editable && (state.coins >= spec.costCoins || (tool == PlacementTool.TOWER && chosenTower == type)),
-                tag = "tool_tower_${type.name.lowercase()}", onClick = { onSelectTower(type) },
-            )
-        }
-        IconButton(onClick = onUndo, enabled = editable && state.canUndo,
-            modifier = Modifier.testTag("undo_button")) {
-            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Desfazer última ação do turno")
-        }
-        if (editable && state.checkpoint?.waveNumber == state.waveNumber) {
-            TextButton(onClick = onRetry, modifier = Modifier.testTag("retry_wave_button"),
-                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Repetir") }
+        }else{
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
+                    blockTile();listOf(TowerType.BASIC,TowerType.IMPACT,TowerType.WATCH).forEach{towerTile(it)}
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
+                    listOf(TowerType.BOITATA,TowerType.CAIPORA,TowerType.CARCARA).forEach{towerTile(it)};history()
+                }
+            }
         }
     }
 }

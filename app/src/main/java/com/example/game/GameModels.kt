@@ -8,7 +8,7 @@ data class GridPos(
     val row: Int,
 )
 
-enum class TowerType { BASIC, IMPACT, WATCH, BOITATA, CAIPORA }
+enum class TowerType { BASIC, IMPACT, WATCH, BOITATA, CAIPORA, CARCARA }
 
 enum class TowerUpgrade {
     DAMAGE,
@@ -41,6 +41,9 @@ data class Tower(
     val legacyVigia: Boolean = false,
     val pulseAgeSec: Float = -1f,
     val pulseHitIds: Set<String> = emptySet(),
+    val markedEnemyIds: Set<String> = emptySet(),
+    val markRemainingSec: Float = 0f,
+    val markCycle: Int = 0,
 )
 
 @Immutable
@@ -84,6 +87,7 @@ data class Projectile(
     val progress: Float = 0f,
     val towerType: TowerType = TowerType.BASIC,
     val hit: Boolean = true,
+    val critical: Boolean = false,
 )
 
 @Immutable

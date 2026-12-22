@@ -16,11 +16,11 @@ class StarterTowersTest {
         val fresh = GameEngine.createInitialState(config)
         val firstSlot = GridPos(3, 1)
         assertEquals(100, fresh.coins)
-        val prices = mapOf(TowerType.BASIC to 50, TowerType.IMPACT to 70, TowerType.WATCH to 120, TowerType.BOITATA to 150,TowerType.CAIPORA to 180)
+        val prices = mapOf(TowerType.BASIC to 50, TowerType.IMPACT to 70, TowerType.WATCH to 120, TowerType.BOITATA to 150,TowerType.CAIPORA to 180,TowerType.CARCARA to 110)
         assertEquals(prices.keys, TowerType.entries.toSet())
         prices.forEach { (type, cost) ->
             assertEquals(cost, config.towerConfig(type).costCoins)
-            val initial = if(type==TowerType.WATCH || type==TowerType.BOITATA || type==TowerType.CAIPORA) fresh.copy(coins=cost) else fresh
+            val initial = if(type==TowerType.WATCH || type==TowerType.BOITATA || type==TowerType.CAIPORA || type==TowerType.CARCARA) fresh.copy(coins=cost) else fresh
             val bought = GameEngine.buildTower(initial, firstSlot, config, type)
             assertEquals(type, bought.towers.single().type)
             assertEquals(initial.coins - cost, bought.coins)
@@ -60,7 +60,7 @@ class StarterTowersTest {
     @Test fun danoAlcanceECadenciaSaoUsadosDeVerdadePeloMotor() {
         val scenario = config.copy(waves = listOf(config.waves.first().copy(enemyHp = 100f)))
         val initial = GameEngine.createInitialState(scenario).copy(coins=120)
-        for (type in TowerType.entries.filter{it!=TowerType.BOITATA && it!=TowerType.CAIPORA}) {
+        for (type in TowerType.entries.filter{it!=TowerType.BOITATA && it!=TowerType.CAIPORA && it!=TowerType.CARCARA}) {
             val expected = scenario.towerConfig(type)
             val closeTower = GameEngine.buildTower(initial, GridPos(1, 1), scenario, type)
             val hit = GameEngine.stepSimulation(GameEngine.startWave(closeTower, scenario), 0.03f, scenario)

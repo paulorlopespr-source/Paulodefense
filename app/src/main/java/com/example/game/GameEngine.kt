@@ -334,13 +334,13 @@ object GameEngine {
             blocksRemaining = state.blocksRemaining,
             coreHp = state.coreHp,
             placedBlocks = state.placedBlocks,
-            towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet()) },
+            towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet(), markedEnemyIds = emptySet(), markRemainingSec = 0f, markCycle = 0) },
             enemyQueue = queue,
             bonusPaidWaves = state.bonusPaidWaves,
             undoStack = state.undoStack,
         )
 
-        val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet()) }
+        val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet(), markedEnemyIds = emptySet(), markRemainingSec = 0f, markCycle = 0) }
 
         return state.copy(
             phase = GamePhase.WAVE_RUNNING,
@@ -373,7 +373,7 @@ object GameEngine {
     ): GameState {
         val cp = state.checkpoint ?: return state
         val path = Pathfinder.findShortestPath(config.layoutForStage(state.layoutStage), cp.placedBlocks).orEmpty()
-        val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet()) }
+        val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet(), markedEnemyIds = emptySet(), markRemainingSec = 0f, markCycle = 0) }
 
         return state.copy(
             phase = GamePhase.PLANNING,
@@ -598,7 +598,35 @@ object GameEngine {
         }
 
         // 3. Disparo automático das torres
-        val updatedTowers = state.towers.map { tower ->
+        // Evaluate marks for all support towers before any attack, independent of buy order.
+        val candidateMap=state.towers.filter{it.type==TowerType.CARCARA}.associate { tower ->
+            val radius=config.towerConfig(tower).rangeCells
+            tower.id to remainingAfterMove.filter { enemy ->
+                val (x,y)=positionAlongPath(path,enemy.pathProgress)
+                hypot(x-tower.pos.col,y-tower.pos.row) <= radius
+            }.map{it.id}
+        }
+        val claimedMarks=state.towers.filter{it.type==TowerType.CARCARA && it.markRemainingSec>dt}
+            .flatMap { tower->tower.markedEnemyIds.filter{it in candidateMap.getValue(tower.id)} }.toMutableSet()
+        val markTowers = state.towers.map { tower ->
+            if(tower.type != TowerType.CARCARA) return@map tower
+            val candidates=candidateMap.getValue(tower.id)
+            val count=config.carcaraMarkCount(tower.level)
+            val retained=tower.markedEnemyIds.filter{it in candidates}.toSet()
+            val ttl=(tower.markRemainingSec-dt).coerceAtLeast(0f)
+            if(ttl<=0f || (retained.isEmpty() && candidates.isNotEmpty())){
+                val cycle=tower.markCycle+1
+                val selected=candidates.sortedWith(compareBy<String>({it in claimedMarks},{config.seededRank(state.waveNumber,tower.id,it,cycle)},{it})).take(count).toSet()
+                claimedMarks.addAll(selected)
+                tower.copy(markedEnemyIds=selected,markRemainingSec=if(selected.isEmpty())0f else config.carcaraMarkDurationSec,markCycle=cycle)
+            } else tower.copy(markedEnemyIds=retained,markRemainingSec=ttl)
+        }
+        val markChances=mutableMapOf<String,Int>()
+        markTowers.filter{it.type==TowerType.CARCARA}.forEach{tower->
+            tower.markedEnemyIds.forEach{id->markChances[id]=max(markChances[id]?:0,config.carcaraCritChance(tower.level))}
+        }
+        val updatedTowers = markTowers.map { tower ->
+            if(tower.type==TowerType.CARCARA)return@map tower
             if (tower.type == TowerType.BOITATA || tower.type == TowerType.CAIPORA) {
                 val stats = config.towerConfig(tower)
                 var cooldown = (tower.cooldownSec - dt).coerceAtLeast(0f)
@@ -658,14 +686,16 @@ object GameEngine {
                         atan2((ty - tower.pos.row).toDouble(), (tx - tower.pos.col).toDouble())
                     ).toFloat()
 
-                    val hit = config.shotHits(shots++,stats.accuracy)
+                    val ordinal=shots++
+                    val hit = config.shotHits(ordinal,stats.accuracy)
+                    val critical=hit && config.criticalHit(state.waveNumber,tower.id,target.id,ordinal,markChances[target.id]?:0)
                     val damage = if (!hit) 0f else if (tower.upgrade == TowerUpgrade.DAMAGE) {
                         stats.damage * config.damageUpgradeMultiplier
                     } else {
                         stats.damage
                     }
 
-                    val newHp = target.hp - damage * config.enemyDamageFactor(tower,target.kind,state.waveNumber,target.armorWeakeningPercent)
+                    val newHp = target.hp - damage * (if(critical) config.carcaraCritMultiplier else 1f) * config.enemyDamageFactor(tower,target.kind,state.waveNumber,target.armorWeakeningPercent)
                     // Lentidão: renova duração sem acumular intensidade (sempre 1.0s em 75% vel.)
                     val newSlow = if (hit && tower.upgrade == TowerUpgrade.SLOW) {
                         config.slowDurationSec
@@ -681,10 +711,11 @@ object GameEngine {
                             toCol = tx,
                             toRow = ty,
                             upgrade = tower.upgrade,
-                            towerType = tower.type, hit = hit,
+                            towerType = tower.type, hit = hit, critical = critical,
                         )
                     )
 
+                    if(critical) notices.add(FloatingNotice(id=nextNoticeId++,text="CRÍTICO",col=tx,row=ty-.4f,kind=NoticeKind.INFO,durationSec=.65f))
                     if (newHp <= 0f) {
                         remainingAfterMove.removeAt(targetIndex)
                         // Recompensa por inimigo paga estritamente uma única vez.
