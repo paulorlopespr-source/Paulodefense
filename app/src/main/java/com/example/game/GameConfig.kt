@@ -77,6 +77,7 @@ data class GameConfig(
     val boitataSlowMultiplier: Float = 0.70f,
     val boitataSlowDurationSec: Float = 2f,
     val boitataExpansionSec: Float = 0.8f,
+    val caiporaDurationSec: Float = 2.5f,
     val reinforcementUpgradeCost: Int = 30,
     val reinforcementCoreDamageReduction: Int = 1, // 1 vez por onda para toda a base
 
@@ -93,11 +94,13 @@ data class GameConfig(
         TowerConfig(TowerType.IMPACT, "Papo Amarelo Solar", 70, 20f, 2.65f, 0.90f, 95),
         TowerConfig(TowerType.WATCH, "Costureira", 120, 14f, 3.50f, 0.30f, 78),
         TowerConfig(TowerType.BOITATA, "Boitatá", 150, 0f, 1.8f, 3f, 100),
+        TowerConfig(TowerType.CAIPORA, "Caipora", 180, 0f, 1.8f, 3f, 100),
     ).associateBy { it.id }
 
     fun towerConfig(type: TowerType, level: Int = 1): TowerConfig {
         val base = starterTowers.getValue(type)
         if (level <= 1) return base
+        if (type == TowerType.CAIPORA) return base.copy(rangeCells = when(level.coerceIn(1,4)){2->2.2f;3->2.6f;else->3.0f})
         if (type == TowerType.BOITATA) return base.copy(rangeCells = when(level.coerceIn(1,4)){2->2.3f;3->2.8f;else->3.3f})
         if (type == TowerType.WATCH) return when (level.coerceIn(1,4)) {
             2 -> base.copy(damage = 17f, fireIntervalSec = 0.27f)
@@ -119,18 +122,23 @@ data class GameConfig(
         TowerConfig(TowerType.WATCH, "Vigia (legada)", 100, 14f, 3.50f, 0.60f, 100)
         else towerConfig(tower.type, tower.level)
     fun towerUnlocked(type: TowerType, wave: Int): Boolean = true
-    fun enemyDamageFactor(tower: Tower, enemy: EnemyKind, wave: Int): Float {
-        if (wave < 20 || (enemy != EnemyKind.ROBOT && enemy != EnemyKind.MECHA && enemy != EnemyKind.ARMORED)) return 1f
+    fun isArmored(enemy: EnemyKind, wave: Int): Boolean =
+        wave >= 20 && (enemy == EnemyKind.ROBOT || enemy == EnemyKind.MECHA || enemy == EnemyKind.ARMORED)
+    fun caiporaWeakening(level: Int): Int = when(level.coerceIn(1,4)){1->25;2->35;3->45;else->55}
+    fun enemyDamageFactor(tower: Tower, enemy: EnemyKind, wave: Int, weakenPercent: Int = 0): Float {
+        if (!isArmored(enemy,wave)) return 1f
         val stage = campaignPosition(wave).stage
         if (stage < 3) return 1f
         val earlyFactor = if (tower.type == TowerType.WATCH && !tower.legacyVigia) 0.85f else 0.60f
         // Wave 31+: visible layered machine plating. Starter weapons retain nonzero damage,
         // but late campaign needs future support/advanced armor-breaking defenses.
         val lateFactor = if (wave <= 30) 1f else Math.pow(0.72, (wave - 30).toDouble()).toFloat().coerceAtLeast(0.06f)
-        return earlyFactor * lateFactor
+        val factor = earlyFactor * lateFactor
+        // Reduce resistance, not damage directly. 50% weakening leaves half of resistance.
+        return 1f - (1f-factor) * (1f-weakenPercent.coerceIn(0,55)/100f)
     }
 
-    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if (tower.type == TowerType.BOITATA) when(tower.level){1->50;2->75;3->105;else->null} else if (tower.type == TowerType.WATCH) when(tower.level) {
+    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if(tower.type==TowerType.CAIPORA) when(tower.level){1->65;2->95;3->135;else->null} else if (tower.type == TowerType.BOITATA) when(tower.level){1->50;2->75;3->105;else->null} else if (tower.type == TowerType.WATCH) when(tower.level) {
         1 -> 45
         2 -> 75
         3 -> 110

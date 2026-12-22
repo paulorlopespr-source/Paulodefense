@@ -590,6 +590,7 @@ object GameEngine {
                         pathProgress = nextProgress,
                         slowRemainingSec = nextSlow,
                         supportSlowRemainingSec = (enemy.supportSlowRemainingSec - dt).coerceAtLeast(0f),
+                        armorWeakening = enemy.armorWeakening.mapValues { (_,time) -> (time-dt).coerceAtLeast(0f) }.filterValues { it>0f },
                         hitFlashSec = nextFlash,
                     )
                 )
@@ -598,7 +599,7 @@ object GameEngine {
 
         // 3. Disparo automático das torres
         val updatedTowers = state.towers.map { tower ->
-            if (tower.type == TowerType.BOITATA) {
+            if (tower.type == TowerType.BOITATA || tower.type == TowerType.CAIPORA) {
                 val stats = config.towerConfig(tower)
                 var cooldown = (tower.cooldownSec - dt).coerceAtLeast(0f)
                 var age = tower.pulseAgeSec
@@ -626,8 +627,15 @@ object GameEngine {
                         val after = current-newRadius
                         if ((before >= 0f && after <= 0f) || (before <= 0f && after >= 0f)) {
                             caught.add(enemy.id)
-                            remainingAfterMove[index] = enemy.copy(supportSlowRemainingSec =
-                                max(enemy.supportSlowRemainingSec,config.boitataSlowDurationSec))
+                            if(tower.type == TowerType.BOITATA) {
+                                remainingAfterMove[index] = enemy.copy(supportSlowRemainingSec =
+                                    max(enemy.supportSlowRemainingSec,config.boitataSlowDurationSec))
+                            } else if(config.isArmored(enemy.kind,state.waveNumber)) {
+                                val strength=config.caiporaWeakening(tower.level)
+                                val effects=enemy.armorWeakening.toMutableMap()
+                                effects[strength]=max(effects[strength]?:0f,config.caiporaDurationSec)
+                                remainingAfterMove[index]=enemy.copy(armorWeakening=effects)
+                            }
                         }
                     }
                     hitIds = caught
@@ -657,7 +665,7 @@ object GameEngine {
                         stats.damage
                     }
 
-                    val newHp = target.hp - damage * config.enemyDamageFactor(tower,target.kind,state.waveNumber)
+                    val newHp = target.hp - damage * config.enemyDamageFactor(tower,target.kind,state.waveNumber,target.armorWeakeningPercent)
                     // Lentidão: renova duração sem acumular intensidade (sempre 1.0s em 75% vel.)
                     val newSlow = if (hit && tower.upgrade == TowerUpgrade.SLOW) {
                         config.slowDurationSec

@@ -8,7 +8,7 @@ data class GridPos(
     val row: Int,
 )
 
-enum class TowerType { BASIC, IMPACT, WATCH, BOITATA }
+enum class TowerType { BASIC, IMPACT, WATCH, BOITATA, CAIPORA }
 
 enum class TowerUpgrade {
     DAMAGE,
@@ -65,9 +65,11 @@ data class ActiveEnemy(
     val pathProgress: Float,
     val slowRemainingSec: Float = 0f,
     val supportSlowRemainingSec: Float = 0f,
+    val armorWeakening: Map<Int, Float> = emptyMap(),
     val hitFlashSec: Float = 0f,
     val kind: EnemyKind = EnemyKind.RAIDER,
 ) {
+    val armorWeakeningPercent: Int get() = armorWeakening.filterValues { it > 0f }.keys.maxOrNull() ?: 0
     val isSlowed: Boolean get() = slowRemainingSec > 0f || supportSlowRemainingSec > 0f
 }
 
