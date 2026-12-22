@@ -38,6 +38,7 @@ data class Tower(
     val purchaseCoins: Int? = null,
     val levelCoinsSpent: Int = 0,
     val shotsFired: Int = 0,
+    val legacyVigia: Boolean = false,
 )
 
 @Immutable

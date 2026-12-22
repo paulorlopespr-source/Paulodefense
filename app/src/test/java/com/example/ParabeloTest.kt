@@ -31,7 +31,7 @@ class ParabeloTest {
   assertEquals(s.towers,GameEngine.levelTower(s.copy(coins=24),p,c).towers)
   val running=GameEngine.startWave(s,c);assertEquals(running.towers,GameEngine.levelTower(running,p,c).towers)
   val other=GameEngine.buildTower(GameEngine.createInitialState(c),p,c,TowerType.WATCH)
-  assertEquals(other.towers,GameEngine.levelTower(other,p,c).towers)
+  assertTrue(other.towers.isEmpty())
  }
  @Test fun deterministicAccuracyAndSpeed(){
   assertEquals(85,c.towerConfig(TowerType.BASIC).accuracy)

@@ -717,6 +717,11 @@ private fun DrawScope.drawTower(
         return
     }
 
+    if (tower.type == TowerType.WATCH && !tower.legacyVigia) {
+        drawCostureira(center, cell, tower)
+        return
+    }
+
     // Base escura
     drawCircle(
         color = Slate950,
@@ -861,6 +866,47 @@ private fun DrawScope.drawSolar(center: Offset, cell: Float, tower: Tower) {
         drawOval(Color(0xFF8F5523),p(-.53f,-.32f),Size(span*.14f,span*.25f))
         drawOval(amber,p(-.51f,-.29f),Size(span*.10f,span*.19f))
         if(tower.firePulse>0f)drawCircle(amber.copy(alpha=tower.firePulse*.5f),span*.13f,p(-.53f,-.20f))
+    }
+}
+
+/** Approved V2 fictional rapid-attack tower game pictogram. */
+private fun DrawScope.drawCostureira(center: Offset, cell: Float, tower: Tower) {
+    val level=tower.level.coerceIn(1,4)
+    val span=cell*.82f
+    fun p(x:Float,y:Float)=center+Offset(x*span,y*span)
+    fun rect(c:Color,x:Float,y:Float,w:Float,h:Float,r:Float=.03f)=drawRoundRect(c,p(x,y),Size(w*span,h*span),CornerRadius(r*span))
+    val dark=Color(0xFF3F393A);val gold=Color(0xFFD99E44);val teal=Color(0xFF267B77);val amber=Color(0xFFFFB83A)
+    val shell=when(level){3->teal;4->Color(0xFFBA5139);else->dark}
+    drawOval(Color(0xFF3D3027).copy(alpha=.5f),p(-.46f,.20f),Size(span*.92f,span*.24f))
+    rect(Color(0xFF77513C),-.43f,.22f,.86f,.15f)
+    rect(Color(0xFFCEAB7A),-.40f,.19f,.80f,.09f)
+    val stand=Path().apply{moveTo(p(-.18f,.25f).x,p(-.18f,.25f).y);lineTo(p(0f,-.05f).x,p(0f,-.05f).y);lineTo(p(.18f,.25f).x,p(.18f,.25f).y);close()}
+    drawPath(stand,Color(0xFF834A2F));drawPath(stand,gold,style=Stroke(span*.027f))
+    repeat(3){i->rect(if(level==4)Color(0xFF59E5DF)else teal,-.33f+i*.27f,.28f,.16f,.045f)}
+    rotate(tower.aimAngleDeg+180f,center) {
+        val fin=Path().apply{
+            moveTo(p(-.14f,-.18f).x,p(-.14f,-.18f).y)
+            quadraticBezierTo(p(.13f,-.27f).x,p(.13f,-.27f).y,p(.28f,-.46f).x,p(.28f,-.46f).y)
+            quadraticBezierTo(p(.51f,-.57f).x,p(.51f,-.57f).y,p(.53f,-.37f).x,p(.53f,-.37f).y)
+            lineTo(p(.41f,-.29f).x,p(.41f,-.29f).y)
+            lineTo(p(.36f,-.34f).x,p(.36f,-.34f).y)
+            quadraticBezierTo(p(.25f,-.41f).x,p(.25f,-.41f).y,p(.17f,-.17f).x,p(.17f,-.17f).y);close()
+        }
+        drawPath(fin,teal);drawPath(fin,gold,style=Stroke(span*.02f))
+        val pod=Path().apply {
+            moveTo(p(-.47f,-.24f).x,p(-.47f,-.24f).y)
+            lineTo(p(.36f,-.24f).x,p(.36f,-.24f).y)
+            lineTo(p(.46f,-.11f).x,p(.46f,-.11f).y)
+            lineTo(p(.35f,.03f).x,p(.35f,.03f).y)
+            lineTo(p(-.47f,.03f).x,p(-.47f,.03f).y);close()
+        }
+        drawPath(pod,shell);drawPath(pod,dark,style=Stroke(span*.035f))
+        drawLine(gold,p(-.30f,-.06f),p(.33f,-.06f),strokeWidth=span*.025f)
+        rect(if(level>=2)Color(0xFFBF693F)else dark,-.31f,-.25f,.08f,.30f)
+        drawOval(dark,p(-.56f,-.26f),Size(span*.20f,span*.31f))
+        drawOval(amber,p(-.54f,-.22f),Size(span*.14f,span*.23f))
+        if(level>=2)repeat(if(level==2)2 else 3){i->drawCircle(amber,span*.034f,p(-.12f+i*.12f,-.14f))}
+        if(tower.firePulse>0f)drawCircle(amber.copy(alpha=tower.firePulse*.5f),span*.13f,p(-.55f,-.11f))
     }
 }
 

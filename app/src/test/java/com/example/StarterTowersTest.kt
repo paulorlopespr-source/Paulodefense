@@ -16,13 +16,14 @@ class StarterTowersTest {
         val fresh = GameEngine.createInitialState(config)
         val firstSlot = GridPos(3, 1)
         assertEquals(100, fresh.coins)
-        val prices = mapOf(TowerType.BASIC to 50, TowerType.IMPACT to 70, TowerType.WATCH to 100)
+        val prices = mapOf(TowerType.BASIC to 50, TowerType.IMPACT to 70, TowerType.WATCH to 120)
         assertEquals(prices.keys, TowerType.entries.toSet())
         prices.forEach { (type, cost) ->
             assertEquals(cost, config.towerConfig(type).costCoins)
-            val bought = GameEngine.buildTower(fresh, firstSlot, config, type)
+            val initial = if(type==TowerType.WATCH) fresh.copy(coins=120) else fresh
+            val bought = GameEngine.buildTower(initial, firstSlot, config, type)
             assertEquals(type, bought.towers.single().type)
-            assertEquals(100 - cost, bought.coins)
+            assertEquals(initial.coins - cost, bought.coins)
             assertEquals(fresh.activePath, bought.activePath)
             assertEquals(fresh.blocksRemaining, bought.blocksRemaining)
 
@@ -34,7 +35,7 @@ class StarterTowersTest {
             val retried = GameEngine.retryWave(GameEngine.startWave(bought, config), config)
             assertEquals(type, retried.towers.single().type)
             val undone = GameEngine.undoLastAction(retried, config)
-            assertEquals(100, undone.coins)
+            assertEquals(initial.coins, undone.coins)
             assertTrue(undone.towers.isEmpty())
         }
     }
@@ -42,7 +43,7 @@ class StarterTowersTest {
     @Test fun cadaTorreSozinhaProtegeAAguaNaPrimeiraOnda() {
         val fresh = GameEngine.createInitialState(config)
         val middleSlot = GridPos(3, 1)
-        for (type in TowerType.entries) {
+        for (type in listOf(TowerType.BASIC,TowerType.IMPACT)) {
             val built = GameEngine.buildTower(fresh, middleSlot, config, type)
             var wave = GameEngine.startWave(built, config)
             repeat(1800) {
@@ -58,7 +59,7 @@ class StarterTowersTest {
 
     @Test fun danoAlcanceECadenciaSaoUsadosDeVerdadePeloMotor() {
         val scenario = config.copy(waves = listOf(config.waves.first().copy(enemyHp = 100f)))
-        val initial = GameEngine.createInitialState(scenario)
+        val initial = GameEngine.createInitialState(scenario).copy(coins=120)
         for (type in TowerType.entries) {
             val expected = scenario.towerConfig(type)
             val closeTower = GameEngine.buildTower(initial, GridPos(1, 1), scenario, type)

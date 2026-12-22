@@ -108,7 +108,7 @@ fun OutcomeOverlay(
                             SummaryRow("Inimigos derrubados", "${s.defeatedCount} (+${s.killCoinsEarned} moedas)")
                             SummaryRow("Chegaram ao núcleo", "${s.leakedCount} (sem moeda)")
                             SummaryRow("Bônus da onda", "+${s.waveBonusEarned} moedas", AmberLight)
-                            SummaryRow("Próximo turno", "+${s.blocksGrantedNext} bloco", CyanAccent)
+                            SummaryRow("Blocos", if(position.isLastWave) "2 na nova fase" else if(s.blocksGrantedNext>0) "+${s.blocksGrantedNext} no próximo turno" else "Nenhum neste turno", CyanAccent)
                             if (position.isLastWave) {
                                 val refund = state.towers.sumOf { config.towerInvestment(it) }
                                 SummaryRow("Novo povoado", "+$refund moedas de reembolso", AmberLight)

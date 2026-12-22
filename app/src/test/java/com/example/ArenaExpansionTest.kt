@@ -55,7 +55,9 @@ class ArenaExpansionTest {
             if (state.phase == GamePhase.WAVE_RUNNING) state = GameEngine.stepSimulation(state, 0.03f, config)
         }
         assertEquals(GamePhase.WAVE_CLEAR, state.phase)
-        val next = GameEngine.advanceToNextWave(state, config)
+        val wave2 = GameEngine.advanceToNextWave(state, config)
+        assertEquals(0, wave2.blocksRemaining)
+        val next = GameEngine.advanceToNextWave(wave2.copy(phase=GamePhase.WAVE_CLEAR), config)
         assertEquals(1, next.blocksRemaining)
         val third = GameEngine.placeBlock(next, GridPos(4, 0), config)
         assertEquals(15, third.pathSteps)

@@ -127,6 +127,7 @@ class GameStorage(
                 put("lastLevelWave", t.lastLevelWave)
                 t.purchaseCoins?.let { put("purchaseCoins", it) }
                 put("levelCoinsSpent", t.levelCoinsSpent)
+                put("legacyVigia", t.legacyVigia)
             })
         }
     }
@@ -148,6 +149,7 @@ class GameStorage(
                     lastLevelWave = obj.optInt("lastLevelWave", 0),
                     purchaseCoins = if (obj.has("purchaseCoins")) obj.optInt("purchaseCoins").coerceAtLeast(0) else null,
                     levelCoinsSpent = obj.optInt("levelCoinsSpent", 0).coerceAtLeast(0),
+                    legacyVigia = obj.optBoolean("legacyVigia", obj.optString("type") == TowerType.WATCH.name),
                     type = runCatching { TowerType.valueOf(obj.optString("type", TowerType.BASIC.name)) }
                         .getOrDefault(TowerType.BASIC),
                 )

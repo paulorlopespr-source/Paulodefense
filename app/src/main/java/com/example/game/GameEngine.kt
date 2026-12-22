@@ -430,7 +430,7 @@ object GameEngine {
             // houses and their supports are discarded together, not stranded.
             return state.copy(
                 phase = GamePhase.PLANNING, waveNumber = nextWave, layoutStage = nextStage,
-                coins = state.coins + refund, blocksRemaining = (state.blocksRemaining + config.blocksPerTurn).coerceAtLeast(config.startingBlocks),
+                coins = state.coins + refund, blocksRemaining = config.startingBlocks,
                 placedBlocks = emptySet(), towers = emptyList(), activePath = Pathfinder.findShortestPath(newLayout, emptySet()).orEmpty(),
                 selection = TileSelection.None, undoStack = emptyList(), checkpoint = null,
                 pendingEnemies = emptyList(), activeEnemies = emptyList(), projectiles = emptyList(), notices = emptyList(),
@@ -444,7 +444,7 @@ object GameEngine {
         return state.copy(
             phase = GamePhase.PLANNING,
             waveNumber = nextWave,
-            blocksRemaining = state.blocksRemaining + config.blocksPerTurn,
+            blocksRemaining = state.blocksRemaining + config.blocksGrantedAfter(state.waveNumber),
             selection = TileSelection.None,
             undoStack = emptyList(),
             pendingEnemies = emptyList(),
@@ -459,7 +459,7 @@ object GameEngine {
             reinforcementUsedThisWave = false,
             lastWaveSummary = null,
             bestWaveReached = max(state.bestWaveReached, nextWave),
-            statusMessage = "Fase ${config.campaignPosition(nextWave).stage} · Onda ${config.campaignPosition(nextWave).wave}: +${config.blocksPerTurn} bloco entregue.",
+            statusMessage = "Fase ${config.campaignPosition(nextWave).stage} · Onda ${config.campaignPosition(nextWave).wave}: " + if (config.blocksGrantedAfter(state.waveNumber)>0) "+1 bloco entregue." else config.nextBlockLabel(nextWave),
         )
     }
 
@@ -615,7 +615,7 @@ object GameEngine {
                         stats.damage
                     }
 
-                    val newHp = target.hp - damage
+                    val newHp = target.hp - damage * config.enemyDamageFactor(tower,target.kind,state.waveNumber)
                     // Lentidão: renova duração sem acumular intensidade (sempre 1.0s em 75% vel.)
                     val newSlow = if (hit && tower.upgrade == TowerUpgrade.SLOW) {
                         config.slowDurationSec
@@ -714,7 +714,7 @@ object GameEngine {
                 leakedCount = leakedCount,
                 killCoinsEarned = killCoinsEarned,
                 waveBonusEarned = bonusEarned,
-                blocksGrantedNext = if (isFinalWave) 0 else config.blocksPerTurn,
+                blocksGrantedNext = config.blocksGrantedAfter(state.waveNumber),
                 reinforcementUsed = reinforcementUsed,
             )
             return state.copy(

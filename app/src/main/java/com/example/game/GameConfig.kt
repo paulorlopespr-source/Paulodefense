@@ -88,12 +88,17 @@ data class GameConfig(
         // Exact original combat stats; old saves without a type become Sentinela.
         TowerConfig(TowerType.BASIC, "Parabelo", towerCostCoins, towerBaseDamage, towerRangeCells, towerFireIntervalSec, 85),
         TowerConfig(TowerType.IMPACT, "Papo Amarelo Solar", 70, 20f, 2.65f, 0.90f, 95),
-        TowerConfig(TowerType.WATCH, "Vigia", 100, 14f, 3.50f, 0.60f),
+        TowerConfig(TowerType.WATCH, "Costureira", 120, 14f, 3.50f, 0.30f, 78),
     ).associateBy { it.id }
 
     fun towerConfig(type: TowerType, level: Int = 1): TowerConfig {
         val base = starterTowers.getValue(type)
-        if (type == TowerType.WATCH || level <= 1) return base
+        if (level <= 1) return base
+        if (type == TowerType.WATCH) return when (level.coerceIn(1,4)) {
+            2 -> base.copy(damage = 17f, fireIntervalSec = 0.27f)
+            3 -> base.copy(damage = 20f, fireIntervalSec = 0.24f)
+            else -> base.copy(damage = 24f, fireIntervalSec = 0.21f)
+        }
         if (type == TowerType.IMPACT) return when (level.coerceIn(1,4)) {
             2 -> base.copy(damage = 26f, fireIntervalSec = 0.83f)
             3 -> base.copy(damage = 33f, fireIntervalSec = 0.76f)
@@ -105,8 +110,27 @@ data class GameConfig(
             else -> base.copy(damage = 22f, fireIntervalSec = 0.45f)
         }
     }
-    fun towerConfig(tower: Tower): TowerConfig = towerConfig(tower.type, tower.level)
-    fun nextLevelCost(tower: Tower): Int? = if (tower.type == TowerType.WATCH) null else if (tower.type == TowerType.IMPACT) when (tower.level) {
+    fun towerConfig(tower: Tower): TowerConfig = if (tower.type == TowerType.WATCH && tower.legacyVigia)
+        TowerConfig(TowerType.WATCH, "Vigia (legada)", 100, 14f, 3.50f, 0.60f, 100)
+        else towerConfig(tower.type, tower.level)
+    fun towerUnlocked(type: TowerType, wave: Int): Boolean = true
+    fun enemyDamageFactor(tower: Tower, enemy: EnemyKind, wave: Int): Float {
+        if (enemy != EnemyKind.ROBOT && enemy != EnemyKind.MECHA) return 1f
+        val stage = campaignPosition(wave).stage
+        if (stage < 3) return 1f
+        val earlyFactor = if (tower.type == TowerType.WATCH && !tower.legacyVigia) 0.85f else 0.60f
+        // Wave 31+: visible layered machine plating. Starter weapons retain nonzero damage,
+        // but late campaign needs future support/advanced armor-breaking defenses.
+        val lateFactor = if (wave <= 30) 1f else Math.pow(0.72, (wave - 30).toDouble()).toFloat().coerceAtLeast(0.06f)
+        return earlyFactor * lateFactor
+    }
+
+    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if (tower.type == TowerType.WATCH) when(tower.level) {
+        1 -> 45
+        2 -> 75
+        3 -> 110
+        else -> null
+    } else if (tower.type == TowerType.IMPACT) when (tower.level) {
         1 -> 35
         2 -> 60
         3 -> 90
@@ -118,7 +142,7 @@ data class GameConfig(
         else -> null
     }
     fun towerInvestment(tower: Tower): Int =
-        (tower.purchaseCoins ?: towerConfig(tower.type).costCoins) +
+        (tower.purchaseCoins ?: towerConfig(tower).costCoins) +
             tower.levelCoinsSpent + (tower.upgrade?.let { upgradeConfig(it).costCoins } ?: 0)
     // Evenly spaced deterministic hits; first shot hits, then exact specified percentage per 100 shots.
     fun shotHits(shotIndex: Int, accuracy: Int): Boolean =
@@ -133,6 +157,18 @@ data class GameConfig(
         if (stageCount == 1) return CampaignPosition(1, waveNumber, totalWaves)
         return if (waveNumber <= 5) CampaignPosition(1, waveNumber, 5)
         else CampaignPosition(2 + (waveNumber - 6) / 10, (waveNumber - 6) % 10 + 1, 10)
+    }
+
+    fun blocksGrantedAfter(globalWave: Int): Int {
+        val pos = campaignPosition(globalWave)
+        if (pos.isLastWave) return 0
+        return if (stageCount == 1 || pos.wave % 2 == 0) blocksPerTurn else 0
+    }
+    fun nextBlockLabel(globalWave: Int): String {
+        val p = campaignPosition(globalWave)
+        val next = if (p.wave % 2 == 0) p.wave else p.wave + 1
+        return if (next < p.waveCount) "Blocos: +1 após onda $next · limite ${if(p.stage==1)4 else 6}/fase"
+        else "Blocos: último lote da fase já entregue"
     }
 
     // Layout deterministic by stage. The straight corridor remains open; a
@@ -214,8 +250,8 @@ data class GameConfig(
                     when {
                         i == count - 1 && wave == 10 -> EnemyKind.BOSS
                         i == count - 1 && wave == 6 -> EnemyKind.MID_BOSS
-                        stage >= 4 && (i + stage + wave) % 7 == 0 -> EnemyKind.MECHA
-                        stage >= 3 && (i + stage + wave) % 4 == 0 -> EnemyKind.ROBOT
+                        stage >= 4 && (i + stage + wave) % (if(stage>=7)4 else 7) == 0 -> EnemyKind.MECHA
+                        stage >= 3 && (i + stage + wave) % (if(stage>=5)3 else 4) == 0 -> EnemyKind.ROBOT
                         stage >= 3 && i % 5 == 0 -> EnemyKind.ARMORED
                         stage >= 3 && (i + wave) % 3 == 0 -> EnemyKind.RUNNER
                         stage == 2 && (i + wave) % 5 == 0 -> EnemyKind.RUNNER
