@@ -39,7 +39,7 @@ fun GameScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val config = viewModel.config
+    val config = viewModel.config.layoutForStage(state.layoutStage)
     var showRestartDialog by remember { mutableStateOf(false) }
     var placementTool by rememberSaveable { mutableStateOf(PlacementTool.NONE) }
     var placementHint by rememberSaveable { mutableStateOf<String?>(null) }
@@ -70,11 +70,11 @@ fun GameScreen(
     }
 
     LaunchedEffect(state.phase, state.waveNumber, storyScene) {
-        if (state.phase == GamePhase.VICTORY && state.waveNumber == 6 &&
+        if (state.phase == GamePhase.VICTORY && state.waveNumber == config.totalWaves &&
             !epilogueShownThisRun && storyScene == null
         ) {
             epilogueShownThisRun = true
-            storyScene = 6
+            storyScene = config.totalWaves
         }
     }
 
@@ -111,7 +111,7 @@ fun GameScreen(
                 val target = fieldTap(
                     phase = state.phase,
                     tool = placementTool,
-                    towerSlot = tile in config.towerSlots,
+                    towerSlot = tile in config.towerSlots || tile in state.placedBlocks,
                     occupiedByTower = state.towers.any { it.pos == tile },
                 )
                 when (target) {
@@ -124,15 +124,13 @@ fun GameScreen(
                         placementHint = when (placementTool) {
                             PlacementTool.NONE -> "Escolha Bloco ou uma defesa na faixa abaixo."
                             PlacementTool.BLOCK -> "Essa base é reservada às torres. Escolha outra casa."
-                            PlacementTool.TOWER -> "A torre só encaixa numa base marcada com +."
+                            PlacementTool.TOWER -> "Escolha uma base com + ou uma casa."
                         }
                     }
                     FieldTap.IGNORE -> Unit
                 }
             }
 
-            val wideFooter = maxWidth >= 840.dp
-            val statusWidth = (maxWidth * 0.29f).coerceIn(240.dp, 320.dp)
 
             val statusBar: @Composable () -> Unit = {
                 FieldHud(
@@ -175,6 +173,7 @@ fun GameScreen(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                Box(Modifier.fillMaxWidth()) { statusBar() }
                 BoardSection(
                     state = state,
                     config = config,
@@ -183,22 +182,7 @@ fun GameScreen(
                     chosenTower = chosenTower,
                     onTileTapped = handleTileTap,
                 )
-                val footer = Modifier.fillMaxWidth().testTag("gameplay_bottom_hud")
-                if (wideFooter) {
-                    Row(
-                        modifier = footer,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.width(statusWidth)) { statusBar() }
-                        Box(Modifier.weight(1f)) { toolsBar() }
-                    }
-                } else {
-                    Column(footer, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        statusBar()
-                        toolsBar()
-                    }
-                }
+                Box(Modifier.fillMaxWidth().testTag("gameplay_bottom_hud")) { toolsBar() }
             }
         }
 

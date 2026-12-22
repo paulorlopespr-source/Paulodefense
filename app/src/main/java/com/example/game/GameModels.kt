@@ -42,6 +42,7 @@ data class EnemySpec(
     val speedCellsPerSec: Float,
     val coreDamage: Int,
     val rewardCoins: Int,
+    val kind: EnemyKind = EnemyKind.RAIDER,
 )
 
 @Immutable
@@ -56,6 +57,7 @@ data class ActiveEnemy(
     val pathProgress: Float,
     val slowRemainingSec: Float = 0f,
     val hitFlashSec: Float = 0f,
+    val kind: EnemyKind = EnemyKind.RAIDER,
 ) {
     val isSlowed: Boolean get() = slowRemainingSec > 0f
 }
@@ -173,6 +175,8 @@ data class GameState(
     val nextProjectileId: Long = 1L,
     val nextTowerId: Int = 1,
     val elapsedTimeSec: Float = 0f,
+    val simulationRemainderSec: Double = 0.0,
+    val layoutStage: Int = 1,
 ) {
     val hasAnyReinforcementTower: Boolean
         get() = towers.any { it.upgrade == TowerUpgrade.REINFORCEMENT }

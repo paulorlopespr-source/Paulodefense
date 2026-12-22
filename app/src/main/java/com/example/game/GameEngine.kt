@@ -35,11 +35,12 @@ object GameEngine {
         pos: GridPos,
         config: GameConfig = GameConfig(),
     ): GameState {
-        if (!config.isInside(pos)) return state
+        val layout = config.layoutForStage(state.layoutStage)
+        if (!layout.isInside(pos)) return state
 
         // Durante a onda o tabuleiro não pode ser editado; apenas permite ver alcance da torre.
         if (state.phase == GamePhase.WAVE_RUNNING) {
-            return if (pos in config.towerSlots && state.towers.any { it.pos == pos }) {
+            return if ((pos in layout.towerSlots || pos in state.placedBlocks) && state.towers.any { it.pos == pos }) {
                 state.copy(selection = TileSelection.TowerSlot(pos))
             } else {
                 state.copy(
@@ -51,7 +52,7 @@ object GameEngine {
 
         if (state.phase != GamePhase.PLANNING) return state
 
-        if (pos in config.towerSlots) {
+        if (pos in layout.towerSlots || pos in state.placedBlocks) {
             return state.copy(
                 selection = TileSelection.TowerSlot(pos),
                 statusMessage = null,
@@ -85,7 +86,7 @@ object GameEngine {
             pos = pos,
             currentBlocks = state.placedBlocks,
             currentPath = state.activePath,
-            config = config,
+            config = layout,
         )
         return state.copy(
             selection = TileSelection.BlockPreview(preview),
@@ -108,7 +109,7 @@ object GameEngine {
             pos = pos,
             currentBlocks = state.placedBlocks,
             currentPath = state.activePath,
-            config = config,
+            config = config.layoutForStage(state.layoutStage),
         )
         if (!preview.isValid) {
             return state.copy(
@@ -147,8 +148,8 @@ object GameEngine {
         if (state.phase != GamePhase.PLANNING) {
             return state.copy(statusMessage = "Não é possível construir durante a onda.")
         }
-        if (pos !in config.towerSlots) {
-            return state.copy(statusMessage = "Torres só podem ir em espaços próprios.")
+        if (pos !in config.layoutForStage(state.layoutStage).towerSlots && pos !in state.placedBlocks) {
+            return state.copy(statusMessage = "Torres só podem ir em espaços próprios ou sobre casas.")
         }
         if (state.towers.any { it.pos == pos }) {
             return state.copy(statusMessage = "Este espaço já tem uma torre.")
@@ -223,8 +224,9 @@ object GameEngine {
 
         return when (action) {
             is UndoAction.PlaceBlock -> {
+                if (state.towers.any { it.pos == action.pos }) return state.copy(statusMessage = "Remova a torre antes da casa.")
                 val updatedBlocks = state.placedBlocks - action.pos
-                val updatedPath = Pathfinder.findShortestPath(config, updatedBlocks).orEmpty()
+                val updatedPath = Pathfinder.findShortestPath(config.layoutForStage(state.layoutStage), updatedBlocks).orEmpty()
                 state.copy(
                     placedBlocks = updatedBlocks,
                     blocksRemaining = state.blocksRemaining + 1,
@@ -263,13 +265,32 @@ object GameEngine {
 
     fun buildWaveQueue(waveConfig: WaveConfig, config: GameConfig): List<EnemySpec> =
         (1..waveConfig.enemyCount).map { index ->
-            EnemySpec(
-                id = "w${waveConfig.waveNumber}_e$index",
-                maxHp = waveConfig.enemyHp,
-                speedCellsPerSec = waveConfig.enemySpeedCellsPerSec,
-                coreDamage = waveConfig.coreDamage,
-                rewardCoins = config.killRewardCoins,
-            )
+            val kind = waveConfig.enemyKinds.getOrElse(index - 1) { EnemyKind.RAIDER }
+            val hpFactor = when (kind) {
+                EnemyKind.RUNNER -> 0.72f
+                EnemyKind.ARMORED, EnemyKind.ROBOT -> 1.45f
+                EnemyKind.MECHA -> 1.8f
+                EnemyKind.MID_BOSS -> 2.5f
+                EnemyKind.BOSS -> 4f
+                else -> 1f
+            }
+            val speedFactor = when (kind) {
+                EnemyKind.RUNNER -> 1.32f
+                EnemyKind.ARMORED, EnemyKind.ROBOT -> 0.80f
+                EnemyKind.MECHA -> 0.68f
+                EnemyKind.MID_BOSS -> 0.75f
+                EnemyKind.BOSS -> 0.60f
+                else -> 1f
+            }
+            val rewardFactor = when (kind) {
+                EnemyKind.MID_BOSS -> 4
+                EnemyKind.BOSS -> 6
+                else -> 1
+            }
+            EnemySpec("w${waveConfig.waveNumber}_e$index",
+                waveConfig.enemyHp * hpFactor, waveConfig.enemySpeedCellsPerSec * speedFactor,
+                waveConfig.coreDamage + if (kind == EnemyKind.BOSS || kind == EnemyKind.MID_BOSS) 1 else 0,
+                config.killRewardCoins * rewardFactor, kind)
         }
 
     fun startWave(
@@ -278,7 +299,7 @@ object GameEngine {
     ): GameState {
         if (state.phase != GamePhase.PLANNING) return state
 
-        val path = Pathfinder.findShortestPath(config, state.placedBlocks)
+        val path = Pathfinder.findShortestPath(config.layoutForStage(state.layoutStage), state.placedBlocks)
             ?: return state.copy(statusMessage = "Rota inválida! Libere passagem até o núcleo.")
 
         val waveConfig = config.waveFor(state.waveNumber)
@@ -311,6 +332,7 @@ object GameEngine {
             activeEnemies = emptyList(),
             projectiles = emptyList(),
             notices = emptyList(),
+            simulationRemainderSec = 0.0,
             spawnTimerSec = 0f, // Primeiro inimigo entra imediatamente
             paidEnemyIds = emptySet(),
             waveDefeatedCount = 0,
@@ -328,7 +350,7 @@ object GameEngine {
         config: GameConfig = GameConfig(),
     ): GameState {
         val cp = state.checkpoint ?: return state
-        val path = Pathfinder.findShortestPath(config, cp.placedBlocks).orEmpty()
+        val path = Pathfinder.findShortestPath(config.layoutForStage(state.layoutStage), cp.placedBlocks).orEmpty()
         val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) }
 
         return state.copy(
@@ -347,6 +369,7 @@ object GameEngine {
             activeEnemies = emptyList(),
             projectiles = emptyList(),
             notices = emptyList(),
+            simulationRemainderSec = 0.0,
             spawnTimerSec = 0f,
             paidEnemyIds = emptySet(),
             bonusPaidWaves = cp.bonusPaidWaves,
@@ -374,6 +397,28 @@ object GameEngine {
             )
         }
 
+        val previousStage = config.campaignPosition(state.waveNumber).stage
+        val nextStage = config.campaignPosition(nextWave).stage
+        if (nextStage != previousStage) {
+            val newLayout = config.layoutForStage(nextStage)
+            val refund = state.towers.sumOf { tower ->
+                config.towerConfig(tower.type).costCoins +
+                    (tower.upgrade?.let { config.upgradeConfig(it).costCoins } ?: 0)
+            }
+            // New village, old bank preserved. Purchased defenses are refunded once;
+            // houses and their supports are discarded together, not stranded.
+            return state.copy(
+                phase = GamePhase.PLANNING, waveNumber = nextWave, layoutStage = nextStage,
+                coins = state.coins + refund, blocksRemaining = (state.blocksRemaining + config.blocksPerTurn).coerceAtLeast(config.startingBlocks),
+                placedBlocks = emptySet(), towers = emptyList(), activePath = Pathfinder.findShortestPath(newLayout, emptySet()).orEmpty(),
+                selection = TileSelection.None, undoStack = emptyList(), checkpoint = null,
+                pendingEnemies = emptyList(), activeEnemies = emptyList(), projectiles = emptyList(), notices = emptyList(),
+                paidEnemyIds = emptySet(), waveDefeatedCount = 0, waveLeakedCount = 0, waveKillCoinsEarned = 0,
+                reinforcementChargeAvailable = false, reinforcementUsedThisWave = false, lastWaveSummary = null,
+                bestWaveReached = max(state.bestWaveReached, nextWave),
+                statusMessage = "Fase $nextStage: novo povoado · +$refund moedas das defesas anteriores.",
+            )
+        }
         val hasReinforcement = state.towers.any { it.upgrade == TowerUpgrade.REINFORCEMENT }
         return state.copy(
             phase = GamePhase.PLANNING,
@@ -393,7 +438,7 @@ object GameEngine {
             reinforcementUsedThisWave = false,
             lastWaveSummary = null,
             bestWaveReached = max(state.bestWaveReached, nextWave),
-            statusMessage = "Onda $nextWave: +${config.blocksPerTurn} bloco entregue.",
+            statusMessage = "Fase ${config.campaignPosition(nextWave).stage} · Onda ${config.campaignPosition(nextWave).wave}: +${config.blocksPerTurn} bloco entregue.",
         )
     }
 
@@ -409,7 +454,19 @@ object GameEngine {
         val dt = rawDtSec.coerceIn(0f, 0.05f) *
             if (state.isFastSpeed) config.fastSpeedMultiplier else config.normalSpeedMultiplier
         if (dt <= 0f) return state
+        // A mesma sequência de ticks em ambas as velocidades, independente do FPS.
+        val tick = 0.01
+        var available = state.simulationRemainderSec + dt.toDouble()
+        var next = state
+        while (available + 1e-8 >= tick && next.phase == GamePhase.WAVE_RUNNING) {
+            next = stepTick(next, tick.toFloat(), config)
+            available -= tick
+        }
+        return next.copy(simulationRemainderSec = if (next.phase == GamePhase.WAVE_RUNNING)
+            available.coerceAtLeast(0.0) else 0.0)
+    }
 
+    private fun stepTick(state: GameState, dt: Float, config: GameConfig): GameState {
         val path = state.activePath
         if (path.size < 2) return state
         val maxProgress = (path.size - 1).toFloat()
@@ -451,6 +508,7 @@ object GameEngine {
                     coreDamage = spec.coreDamage,
                     rewardCoins = spec.rewardCoins,
                     pathProgress = 0f,
+                    kind = spec.kind,
                 )
             )
             spawnTimer = waveConfig.spawnIntervalSec

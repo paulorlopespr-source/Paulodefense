@@ -16,13 +16,19 @@ private val lightLeaf = Color(0xFF7B9E48)
 private val shadow = Color(0xFF524532)
 
 /** Cosmetic only: terrain never decides where the engine can lay blocks or move a wave. */
-internal fun DrawScope.drawCaatingaTerrain(cell: Float) {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFFC1B48E), Color(0xFFA3987D), Color(0xFFCCB785))))
+internal fun DrawScope.drawCaatingaTerrain(cell: Float, stage: Int = 1) {
+    val palette = when (stage % 4) {
+        2 -> listOf(Color(0xFFCDBA91),Color(0xFFC3A77E),Color(0xFFB7AE8C))
+        3 -> listOf(Color(0xFFAEA998),Color(0xFF9C967F),Color(0xFFC8BDA1))
+        0 -> listOf(Color(0xFFD4C39C),Color(0xFFA78F73),Color(0xFFB7A77D))
+        else -> listOf(Color(0xFFC1B48E),Color(0xFFA3987D),Color(0xFFCCB785))
+    }
+    drawRect(Brush.verticalGradient(palette))
     val tile = cell.coerceAtLeast(1f)
     // Fixed seed by index keeps little stones/cracks steady frame-to-frame.
     repeat(23) { i ->
-        val x = size.width * ((i * 37 % 97) / 100f + 0.02f)
-        val y = size.height * ((i * 23 % 91) / 100f + 0.03f)
+        val x = size.width * (((i * 37 + (stage - 1) * 13) % 97) / 100f + 0.02f)
+        val y = size.height * (((i * 23 + (stage - 1) * 7) % 91) / 100f + 0.03f)
         val a = tile * (0.04f + i % 4 * 0.018f)
         drawOval(shadow.copy(alpha = 0.22f), Offset(x, y + a * 0.3f), Size(a * 2, a))
         drawOval(Color(0xFFE0CEA2).copy(alpha = 0.72f), Offset(x, y), Size(a * 1.7f, a * 0.8f))
@@ -38,7 +44,7 @@ internal fun DrawScope.drawCaatingaTerrain(cell: Float) {
             drawPath(crack, shadow.copy(alpha = 0.31f), style = Stroke((tile * 0.018f).coerceAtLeast(1f)))
         }
     }
-    drawCajueiro(Offset(size.width - tile * 0.91f, size.height - tile * 0.58f), tile * 0.67f)
+    drawCajueiro(Offset(if (stage % 2 == 1) size.width - tile * 0.91f else tile * 1.6f, size.height - tile * 0.58f), tile * 0.67f)
     drawMandacaru(Offset(tile * 0.48f, size.height - tile * 0.24f), tile * 0.66f)
     drawMandacaru(Offset(size.width - tile * 0.42f, tile * 0.77f), tile * 0.56f)
     drawMandacaru(Offset(tile * 0.87f, size.height - tile * 0.28f), tile * 0.46f)
@@ -88,11 +94,18 @@ internal fun DrawScope.drawCistern(at: Offset, cell: Float) {
 }
 
 /** Three appearances, assigned by spawn ordinal so retry keeps the same lineup. */
-internal fun DrawScope.drawRaider(at: Offset, span: Float, id: String, flash: Boolean, phase: Float) {
+internal fun DrawScope.drawRaider(at: Offset, span: Float, id: String, flash: Boolean, phase: Float, kind: com.example.game.EnemyKind = com.example.game.EnemyKind.RAIDER) {
     val variant = ((id.substringAfterLast("_e").toIntOrNull() ?: 1) - 1).mod(3)
     val sway = kotlin.math.sin((phase * 2 * Math.PI) + variant).toFloat() * span * 0.045f
     val body = at + Offset(0f, sway)
-    val coat = if (flash) Color.White else listOf(Color(0xFFA65145), Color(0xFF856357), Color(0xFF583D66))[variant]
+    val coat = if (flash) Color.White else when (kind) {
+        com.example.game.EnemyKind.RUNNER -> Color(0xFF5B8B6C)
+        com.example.game.EnemyKind.ARMORED -> Color(0xFF778793)
+        com.example.game.EnemyKind.ROBOT, com.example.game.EnemyKind.MECHA -> Color(0xFF7696A1)
+        com.example.game.EnemyKind.MID_BOSS -> Color(0xFF8750AB)
+        com.example.game.EnemyKind.BOSS -> Color(0xFFAC792B)
+        else -> listOf(Color(0xFFA65145), Color(0xFF856357), Color(0xFF583D66))[variant]
+    }
     drawOval(shadow.copy(alpha = 0.52f), at + Offset(-span * 0.52f, span * 0.19f), Size(span * 1.04f, span * 0.34f))
     drawOval(Color(0xFF3B2926), body + Offset(-span * 0.57f, -span * 0.18f), Size(span * 1.14f, span * 0.62f))
     drawOval(coat, body + Offset(-span * 0.50f, -span * 0.13f), Size(span, span * 0.49f))
@@ -106,6 +119,15 @@ internal fun DrawScope.drawRaider(at: Offset, span: Float, id: String, flash: Bo
             Size(span * 0.24f, span * 0.13f), CornerRadius(span * 0.035f))
         drawRoundRect(trim, body + Offset(span * 0.18f, span * 0.13f),
             Size(span * 0.24f, span * 0.13f), CornerRadius(span * 0.035f))
+    }
+    if (kind == com.example.game.EnemyKind.ROBOT || kind == com.example.game.EnemyKind.MECHA) {
+        drawRoundRect(Color(0xFF344B50), body + Offset(-span*0.33f,-span*0.47f),
+            Size(span*0.66f,span*0.62f), CornerRadius(span*0.08f))
+        drawRoundRect(coat, body + Offset(-span*0.26f,-span*0.40f),
+            Size(span*0.52f,span*0.48f), CornerRadius(span*0.05f))
+        drawLine(Color(0xFFFF765C), body + Offset(-span*0.17f,-span*0.20f),
+            body + Offset(span*0.17f,-span*0.20f), strokeWidth=span*0.08f, cap=StrokeCap.Round)
+        return
     }
     drawCircle(Color(0xFF3B2926), span * 0.36f, body + Offset(0f, -span * 0.17f))
     drawCircle(if (variant == 2) coat else Color(0xFFD7AD7E), span * 0.29f, body + Offset(0f, -span * 0.17f))

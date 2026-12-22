@@ -9,9 +9,9 @@ import org.junit.Test
 class StoryBeatTest {
     @Test
     fun `interludios acompanham marcos sem criar ondas extras`() {
-        assertEquals(listOf(1, 3, 6), (0..8).mapNotNull { storyBeatAfter(it)?.completedWave })
-        assertTrue(storyBeatAfter(1)!!.nextCue.contains("prévia azul"))
-        assertTrue(storyBeatAfter(6)!!.nextCue.endsWith("?"))
+        assertEquals(listOf(5, 15, 25, 35, 45, 55, 65, 75, 85, 95), (0..95).mapNotNull { storyBeatAfter(it)?.completedWave })
+        assertTrue(storyBeatAfter(5)!!.nextCue.contains("prévia azul"))
+        assertTrue(storyBeatAfter(25)!!.nextCue.endsWith("?"))
         assertNull(storyBeatAfter(0))
     }
 }

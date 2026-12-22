@@ -153,7 +153,7 @@ internal fun BoardSection(
                 val cellH = size.height / config.rows
                 val cell = minOf(cellW, cellH)
 
-                drawCaatingaTerrain(cell)
+                drawCaatingaTerrain(cell, state.layoutStage)
 
                 // 1. Casas e grade por cima do cenário, sem caminho pintado
                 drawGridCells(config, state, cellW, cellH, placementTool)
@@ -210,6 +210,14 @@ internal fun BoardSection(
                 // 5. Blocos colocados pelo jogador
                 state.placedBlocks.forEach { pos ->
                     drawPlacedBlock(pos, cellW, cellH)
+                    if (placementTool == PlacementTool.TOWER && state.phase == GamePhase.PLANNING && state.towers.none { it.pos == pos }) {
+                        val cx = (pos.col + 0.5f) * cellW
+                        val cy = (pos.row + 0.5f) * cellH
+                        val arm = cell * 0.13f
+                        drawCircle(Color(0xFF203A44), cell * 0.21f, Offset(cx,cy))
+                        drawLine(CyanAccent,Offset(cx-arm,cy),Offset(cx+arm,cy),strokeWidth=2.dp.toPx())
+                        drawLine(CyanAccent,Offset(cx,cy-arm),Offset(cx,cy+arm),strokeWidth=2.dp.toPx())
+                    }
                 }
 
                 // 6. Bloco de prévia (válido em ciano, inválido em vermelho com X)
@@ -238,10 +246,10 @@ internal fun BoardSection(
                     val (ec, er) = GameEngine.positionAlongPath(state.activePath, enemy.pathProgress)
                     val cx = (ec + 0.5f) * cellW
                     val cy = (er + 0.5f) * cellH
-                    val boxSize = cell * 0.44f
+                    val boxSize = cell * if (enemy.kind == com.example.game.EnemyKind.BOSS) 0.68f else if (enemy.kind == com.example.game.EnemyKind.MID_BOSS) 0.56f else 0.44f
                     val hpFrac = (enemy.hp / enemy.maxHp).coerceIn(0f, 1f)
 
-                    drawRaider(Offset(cx, cy), boxSize, enemy.id, enemy.hitFlashSec > 0f, animPhase)
+                    drawRaider(Offset(cx, cy), boxSize, enemy.id, enemy.hitFlashSec > 0f, (state.elapsedTimeSec % 1f), enemy.kind)
 
                     // Borda azul quando sob Lentidão
                     if (enemy.isSlowed) {
@@ -550,34 +558,32 @@ private fun DrawScope.drawPathRibbon(
 }
 
 private fun DrawScope.drawPlacedBlock(pos: GridPos, cellW: Float, cellH: Float) {
-    val pad = 4.dp.toPx()
-    val left = pos.col * cellW + pad
-    val top = pos.row * cellH + pad
-    val w = cellW - pad * 2
-    val h = cellH - pad * 2
-
-    // Base sólida estilo bloco arquitetônico
-    drawRoundRect(
-        color = Slate600,
-        topLeft = Offset(left, top + 2.dp.toPx()),
-        size = Size(w, h - 2.dp.toPx()),
-        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-    )
-    drawRoundRect(
-        color = Color(0xFFB28A67),
-        topLeft = Offset(left, top),
-        size = Size(w, h - 3.dp.toPx()),
-        cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-    )
-    // Chanfro interno
-    val innerPad = 5.dp.toPx()
-    drawRoundRect(
-        color = Slate700.copy(alpha = 0.35f),
-        topLeft = Offset(left + innerPad, top + innerPad),
-        size = Size((w - innerPad * 2).coerceAtLeast(2f), (h - 3.dp.toPx() - innerPad * 2).coerceAtLeast(2f)),
-        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-        style = Stroke(width = 1.5.dp.toPx()),
-    )
+    val span = minOf(cellW, cellH) * 0.83f
+    val center = Offset((pos.col + 0.5f) * cellW, (pos.row + 0.5f) * cellH)
+    fun at(x: Float, y: Float) = center + Offset(x * span, y * span)
+    val walls = listOf(Color(0xFFE1B65B), Color(0xFF86B9A7), Color(0xFFEBC88D), Color(0xFFCE8D70))
+    val wall = walls[(pos.col + 2 * pos.row) % walls.size]
+    drawOval(Color(0xFF3D3027).copy(alpha = 0.48f), at(-0.43f, 0.23f), Size(span * 0.91f, span * 0.21f))
+    drawRect(Color(0xFF61452F), at(-0.42f, -0.05f), Size(span * 0.84f, span * 0.44f))
+    drawRect(wall, at(-0.38f, -0.08f), Size(span * 0.76f, span * 0.43f))
+    drawRect(Color(0xFF583C2B), at(-0.10f, 0.07f), Size(span * 0.20f, span * 0.28f))
+    drawRect(Color(0xFF35615B), at(-0.31f, 0.03f), Size(span * 0.13f, span * 0.13f))
+    drawRect(Color(0xFF35615B), at(0.18f, 0.03f), Size(span * 0.13f, span * 0.13f))
+    val roof = Path().apply {
+        moveTo(at(-0.47f, -0.10f).x, at(-0.47f, -0.10f).y)
+        lineTo(at(0f, -0.43f).x, at(0f, -0.43f).y)
+        lineTo(at(0.47f, -0.10f).x, at(0.47f, -0.10f).y)
+        lineTo(at(0.38f, 0.01f).x, at(0.38f, 0.01f).y)
+        lineTo(at(-0.38f, 0.01f).x, at(-0.38f, 0.01f).y)
+        close()
+    }
+    drawPath(roof, Color(0xFFAD5032))
+    for (i in 1..3) {
+        val t = i / 4f
+        val y = -0.43f + t * 0.33f
+        drawLine(Color(0xFFE18D53), at(-0.46f * t, y), at(0.46f * t, y), strokeWidth = span * 0.025f)
+    }
+    drawLine(Color(0xFF683B2B), at(-0.44f, -0.10f), at(0.44f, -0.10f), strokeWidth = span * 0.04f)
 }
 
 private fun DrawScope.drawPreviewBlock(pos: GridPos, isValid: Boolean, cellW: Float, cellH: Float) {

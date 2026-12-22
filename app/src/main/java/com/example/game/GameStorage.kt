@@ -38,6 +38,7 @@ class GameStorage(
 
         return JSONObject().apply {
             put("layoutVersion", LAYOUT_VERSION)
+            put("layoutStage", safeState.layoutStage)
             put("phase", safeState.phase.name)
             put("waveNumber", safeState.waveNumber)
             put("coins", safeState.coins)
@@ -60,11 +61,13 @@ class GameStorage(
         if (json.optInt("layoutVersion", 1) != LAYOUT_VERSION) {
             return null
         }
-        val phase = runCatching { GamePhase.valueOf(json.getString("phase")) }
+        val storedPhase = runCatching { GamePhase.valueOf(json.getString("phase")) }
             .getOrDefault(GamePhase.PLANNING)
         val placedBlocks = decodePositions(json.optJSONArray("placedBlocks"))
         val towers = decodeTowers(json.optJSONArray("towers"))
-        val path = Pathfinder.findShortestPath(config, placedBlocks).orEmpty()
+        val layoutStage = json.optInt("layoutStage", 1).coerceIn(1, config.stageCount)
+        val path = Pathfinder.findShortestPath(config.layoutForStage(layoutStage), placedBlocks).orEmpty()
+        val phase = if (storedPhase == GamePhase.VICTORY && json.optInt("waveNumber", 1) < config.totalWaves) GamePhase.WAVE_CLEAR else storedPhase
         val bonusPaidWaves = decodeIntSet(json.optJSONArray("bonusPaidWaves"))
         val undoStack = decodeUndoStack(json.optJSONArray("undoStack"))
         val checkpoint = json.optJSONObject("checkpoint")?.let { decodeCheckpoint(it) }
@@ -72,6 +75,7 @@ class GameStorage(
 
         val restored = GameState(
             phase = phase,
+            layoutStage = layoutStage,
             waveNumber = json.optInt("waveNumber", 1).coerceIn(1, config.totalWaves),
             coins = json.optInt("coins", config.startingCoins).coerceAtLeast(0),
             blocksRemaining = json.optInt("blocksRemaining", config.startingBlocks).coerceAtLeast(0),
@@ -218,6 +222,7 @@ class GameStorage(
                     put("id", e.id)
                     put("hp", e.maxHp.toDouble())
                     put("speed", e.speedCellsPerSec.toDouble())
+                    put("kind", e.kind.name)
                     put("dmg", e.coreDamage)
                     put("reward", e.rewardCoins)
                 })
@@ -236,6 +241,7 @@ class GameStorage(
                         id = e.getString("id"),
                         maxHp = e.getDouble("hp").toFloat(),
                         speedCellsPerSec = e.getDouble("speed").toFloat(),
+                        kind = runCatching { EnemyKind.valueOf(e.optString("kind")) }.getOrDefault(EnemyKind.RAIDER),
                         coreDamage = e.getInt("dmg"),
                         rewardCoins = e.getInt("reward"),
                     )

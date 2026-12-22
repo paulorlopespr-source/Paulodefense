@@ -78,11 +78,11 @@ internal fun FieldHud(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Onda ${state.waveNumber}/${config.totalWaves}",
+                Text("Fase ${config.campaignPosition(state.waveNumber).stage}/${config.stageCount} · Onda ${config.campaignPosition(state.waveNumber).wave}/${config.campaignPosition(state.waveNumber).waveCount}",
                     Modifier.testTag("hud_wave"), color = Slate100, style = MaterialTheme.typography.labelMedium,
                     maxLines = 1)
                 FieldStat(Icons.Rounded.Favorite, "Água da cisterna",
@@ -139,30 +139,33 @@ internal fun FieldControls(
     val buyPreview = tool == PlacementTool.TOWER && slot != null && selectedTower == null
     Surface(color = Slate850, shape = MaterialTheme.shapes.medium) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val oneLine = maxWidth >= 520.dp
+            val oneLine = maxWidth >= 680.dp
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp)
                     .testTag("field_tool_strip"),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 if (state.phase == GamePhase.WAVE_RUNNING) {
+                    ArsenalStrip(
+                        modifier = Modifier.fillMaxWidth(), state = state, config = config,
+                        tool = tool, chosenTower = chosenTower, onBlock = {}, onSelectTower = {},
+                        onUndo = {}, onRetry = {}, upgradesAt = null, onUpgrade = { _, _ -> }
+                    )
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Restam ${state.pendingEnemies.size + state.activeEnemies.size}/${state.totalWaveEnemies}",
+                            "Restam ${state.pendingEnemies.size + state.activeEnemies.size}/${state.totalWaveEnemies}" +
+                                (config.bossName(state.waveNumber)?.let { " · $it" } ?: ""),
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelMedium,
                             color = AmberLight,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        OutlinedButton(onClick = onSpeed, modifier = Modifier.testTag("speed_toggle_button"),
-                            contentPadding = PaddingValues(horizontal = 9.dp)) {
-                            Text(if (state.isFastSpeed) "2×" else "1×")
-                        }
+                        SpeedButton(state.isFastSpeed, onSpeed)
                         Spacer(Modifier.width(5.dp))
                         TextButton(onClick = onRetry, modifier = Modifier.testTag("retry_wave_button"),
                             contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Repetir") }
@@ -173,6 +176,7 @@ internal fun FieldControls(
                         it == "Toque numa casa para testar um bloco ou num espaço de torre."
                     }
                     val label = hint ?: when {
+                        tool == PlacementTool.NONE && config.bossName(state.waveNumber) != null -> "Chefe: ${config.bossName(state.waveNumber)}"
                         preview != null && preview.isValid && state.blocksRemaining <= 0 -> "Sem blocos neste turno."
                         preview != null && preview.isValid && preview.lengthDelta > 0 ->
                             "Prévia azul: ${preview.previewPath.size - 1} passos (+${preview.lengthDelta}). Toque em Colocar."
@@ -184,45 +188,24 @@ internal fun FieldControls(
                         buyPreview -> "${selectedSpec.label}: ${selectedSpec.costCoins} moedas."
                         selectedTower != null -> selectedTower.upgrade?.let { config.upgradeConfig(it).label }
                             ?.let { "Torre com $it. Os outros ramos estão bloqueados." }
-                            ?: if (oneLine) "Deslize a faixa para ver as melhorias da torre."
-                                else "Escolha uma melhoria para a torre."
+                            ?: "Escolha uma melhoria para a torre."
                         engineStatus != null -> engineStatus
                         tool == PlacementTool.BLOCK -> "Teste uma casa marcada na rota. Confirme em Colocar."
                         tool == PlacementTool.TOWER -> when (chosenTower) {
-                            TowerType.BASIC -> "Sentinela: econômica. Toque num +."
-                            TowerType.IMPACT -> "Impacto: mais dano por tiro. Toque num +."
-                            TowerType.WATCH -> "Vigia: maior alcance. Toque num +."
+                            TowerType.BASIC -> "Sentinela: econômica. Toque num + ou numa casa."
+                            TowerType.IMPACT -> "Impacto: mais dano por tiro. Toque num + ou numa casa."
+                            TowerType.WATCH -> "Vigia: maior alcance. Toque num + ou numa casa."
                         }
                         else -> "Use Bloco para desviar ou escolha uma defesa."
                     }
-                    if (!oneLine) {
-                        FieldHint(label, Modifier.padding(start = 4.dp), maxLines = 2)
-                        if (selectedTower != null && selectedTower.upgrade == null) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                FieldUpgrades(state, config, selectedTower.pos, onUpgrade)
-                            }
+                    FieldHint(label, Modifier.padding(start = 4.dp), maxLines = 1)
+                    if (selectedTower != null && selectedTower.upgrade == null) {
+                        Row(Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            FieldUpgrades(state, config, selectedTower.pos, onUpgrade)
                         }
                     }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ArsenalStrip(
-                            modifier = Modifier.weight(if (oneLine) 2.5f else 1f),
-                            state = state,
-                            config = config,
-                            tool = tool,
-                            chosenTower = chosenTower,
-                            onBlock = { onTool(PlacementTool.BLOCK) },
-                            onSelectTower = onSelectTower,
-                            onUndo = onUndo,
-                            onRetry = onRetry,
-                            upgradesAt = selectedTower?.takeIf { oneLine && it.upgrade == null }?.pos,
-                            onUpgrade = onUpgrade,
-                        )
-                        if (oneLine) FieldHint(label, Modifier.weight(1f), maxLines = 2)
+                    val mainAction: @Composable () -> Unit = {
                         when {
                             placePreview && preview != null && state.blocksRemaining > 0 ->
                                 FieldButton("Colocar", "confirm_place_block_button", CyanAccent, true) {
@@ -235,9 +218,38 @@ internal fun FieldControls(
                             else -> FieldButton("Iniciar onda", "start_wave_button", AmberPath, true, onStart)
                         }
                     }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ArsenalStrip(
+                            modifier = Modifier.weight(1f),
+                            state = state,
+                            config = config,
+                            tool = tool,
+                            chosenTower = chosenTower,
+                            onBlock = { onTool(PlacementTool.BLOCK) },
+                            onSelectTower = onSelectTower,
+                            onUndo = onUndo,
+                            onRetry = onRetry,
+                            upgradesAt = null,
+                            onUpgrade = onUpgrade,
+                        )
+                        if (oneLine) { mainAction(); SpeedButton(state.isFastSpeed, onSpeed) }
+                    }
+                    if (!oneLine) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { mainAction(); SpeedButton(state.isFastSpeed, onSpeed) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpeedButton(fast: Boolean, onSpeed: () -> Unit) {
+    OutlinedButton(onClick = onSpeed, modifier = Modifier.testTag("speed_toggle_button"),
+        contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Text(if (fast) "2×" else "1×")
     }
 }
 
@@ -291,72 +303,45 @@ private fun ArsenalStrip(
     upgradesAt: GridPos?,
     onUpgrade: (GridPos, TowerUpgrade) -> Unit,
 ) {
-    val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    val step = with(LocalDensity.current) { 150.dp.roundToPx() }
-    val overflow = scroll.maxValue in 1 until Int.MAX_VALUE
-    Row(modifier.testTag("arsenal_strip"), verticalAlignment = Alignment.CenterVertically) {
-        if (overflow) {
-            IconButton(
-                onClick = { scope.launch { scroll.animateScrollTo((scroll.value - step).coerceAtLeast(0)) } },
-                enabled = scroll.canScrollBackward,
-                modifier = Modifier.size(36.dp).testTag("arsenal_previous"),
-            ) { Icon(Icons.Rounded.KeyboardArrowLeft, contentDescription = "Ferramentas anteriores") }
-        }
-        Row(
-            Modifier.weight(1f).horizontalScroll(scroll),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    val editable = state.phase == GamePhase.PLANNING
+    Row(modifier.testTag("arsenal_strip"), horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ArsenalTile(
+            modifier = Modifier.weight(1f),
+            name = "Bloco", detail = "${state.blocksRemaining} disp.",
+            icon = Icons.Rounded.GridView, selected = tool == PlacementTool.BLOCK,
+            enabled = editable && (state.blocksRemaining > 0 || tool == PlacementTool.BLOCK),
+            tag = "tool_block", onClick = onBlock,
+        )
+        TowerType.entries.forEach { type ->
+            val spec = config.towerConfig(type)
+            val icon = when (type) {
+                TowerType.BASIC -> Icons.Rounded.Shield
+                TowerType.IMPACT -> Icons.Rounded.FlashOn
+                TowerType.WATCH -> Icons.Rounded.MyLocation
+            }
             ArsenalTile(
-                name = "Bloco",
-                detail = "${state.blocksRemaining} disponíveis",
-                icon = Icons.Rounded.GridView,
-                selected = tool == PlacementTool.BLOCK,
-                enabled = state.blocksRemaining > 0 || tool == PlacementTool.BLOCK,
-                tag = "tool_block",
-                onClick = onBlock,
+                modifier = Modifier.weight(1f),
+                name = spec.label, detail = "${spec.costCoins} moedas", icon = icon,
+                selected = tool == PlacementTool.TOWER && chosenTower == type,
+                enabled = editable && (state.coins >= spec.costCoins || (tool == PlacementTool.TOWER && chosenTower == type)),
+                tag = "tool_tower_${type.name.lowercase()}", onClick = { onSelectTower(type) },
             )
-            TowerType.entries.forEach { type ->
-                val spec = config.towerConfig(type)
-                val icon = when (type) {
-                    TowerType.BASIC -> Icons.Rounded.Shield
-                    TowerType.IMPACT -> Icons.Rounded.FlashOn
-                    TowerType.WATCH -> Icons.Rounded.MyLocation
-                }
-                ArsenalTile(
-                    name = spec.label,
-                    detail = "${spec.costCoins} moedas",
-                    icon = icon,
-                    selected = tool == PlacementTool.TOWER && chosenTower == type,
-                    enabled = state.coins >= spec.costCoins || (tool == PlacementTool.TOWER && chosenTower == type),
-                    tag = "tool_tower_${type.name.lowercase()}",
-                    onClick = { onSelectTower(type) },
-                )
-            }
-            IconButton(
-                onClick = onUndo,
-                enabled = state.canUndo,
-                modifier = Modifier.testTag("undo_button"),
-            ) { Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Desfazer última ação do turno") }
-            if (state.checkpoint?.waveNumber == state.waveNumber) {
-                TextButton(onClick = onRetry, modifier = Modifier.testTag("retry_wave_button"),
-                    contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Repetir") }
-            }
-            if (upgradesAt != null) FieldUpgrades(state, config, upgradesAt, onUpgrade)
         }
-        if (overflow) {
-            IconButton(
-                onClick = { scope.launch { scroll.animateScrollTo((scroll.value + step).coerceAtMost(scroll.maxValue)) } },
-                enabled = scroll.canScrollForward,
-                modifier = Modifier.size(36.dp).testTag("arsenal_next"),
-            ) { Icon(Icons.Rounded.KeyboardArrowRight, contentDescription = "Mais ferramentas") }
+        IconButton(onClick = onUndo, enabled = editable && state.canUndo,
+            modifier = Modifier.testTag("undo_button")) {
+            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Desfazer última ação do turno")
+        }
+        if (editable && state.checkpoint?.waveNumber == state.waveNumber) {
+            TextButton(onClick = onRetry, modifier = Modifier.testTag("retry_wave_button"),
+                contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Repetir") }
         }
     }
 }
 
 @Composable
 private fun ArsenalTile(
+    modifier: Modifier = Modifier,
     name: String,
     detail: String,
     icon: ImageVector,
@@ -369,14 +354,12 @@ private fun ArsenalTile(
         selected = selected,
         enabled = enabled,
         onClick = onClick,
-        modifier = Modifier.heightIn(min = 49.dp).widthIn(min = 68.dp).testTag(tag),
+        modifier = modifier.heightIn(min = 49.dp).testTag(tag),
         label = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
-                Text(detail, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp))
+                Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
     )

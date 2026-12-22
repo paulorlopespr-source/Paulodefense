@@ -71,10 +71,10 @@ Quem rondava a colina
 viu de longe o clarão.""",
     """Veio bando pela serra,
 veio atrás do que roubar.
-Coronel quer pôr um preço
+Governo cobra um preço
 até na água que há no ar.
-E as máquinas rebeldes
-já começam a marchar.""",
+Mas Luzia faz promessa:
+água é direito, não favor.""",
 )
 
 @Composable
@@ -83,13 +83,13 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
     val isIntro = beat == null
     val title = beat?.title ?: "A primeira gota"
     val subtitle = if (isIntro) "SERTÃO DE FERRO   ·   ${page + 1}/${prologueVerses.size}"
-        else "DEPOIS DA ONDA ${beat?.completedWave}"
+        else "DEPOIS DA FASE ${beat?.let { com.example.game.GameConfig().campaignPosition(it.completedWave).stage }}"
     val context = if (isIntro && page == 0)
         "Pedra da Onça. O calor apertou, e as chuvas ficaram mais incertas." else null
     val cue = beat?.nextCue ?: if (page == prologueVerses.lastIndex)
         "Desvie os saqueadores. Proteja a cisterna." else null
     val cta = when {
-        beat?.completedWave == 6 -> "Ver resultado"
+        beat?.completedWave == 95 -> "Ver resultado"
         !isIntro -> "Voltar ao tabuleiro"
         page < prologueVerses.lastIndex -> "Continuar"
         else -> "Ir ao tabuleiro"

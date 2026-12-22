@@ -16,7 +16,7 @@ import org.junit.Test
 
 class GameEngineTest {
 
-    private val config = GameConfig()
+    private val config = GameConfig(waves = GameConfig.LEGACY_WAVES)
 
     private fun runWaveToCompletion(initial: GameState, maxSteps: Int = 8000): GameState {
         var state = GameEngine.startWave(initial, config)

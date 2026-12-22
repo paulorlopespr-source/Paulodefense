@@ -97,8 +97,10 @@ fun OutcomeOverlay(
                 when (state.phase) {
                     GamePhase.WAVE_CLEAR -> {
                         val s = state.lastWaveSummary
+                        val position = config.campaignPosition(state.waveNumber)
+                        val next = config.campaignPosition(state.waveNumber + 1)
                         Text(
-                            text = "Onda ${state.waveNumber} concluída",
+                            text = if (position.isLastWave) "Fase ${position.stage} vencida!" else "Onda ${position.wave} concluída",
                             style = MaterialTheme.typography.headlineSmall,
                             color = AmberLight,
                         )
@@ -107,6 +109,11 @@ fun OutcomeOverlay(
                             SummaryRow("Chegaram ao núcleo", "${s.leakedCount} (sem moeda)")
                             SummaryRow("Bônus da onda", "+${s.waveBonusEarned} moedas", AmberLight)
                             SummaryRow("Próximo turno", "+${s.blocksGrantedNext} bloco", CyanAccent)
+                            if (position.isLastWave) {
+                                val refund = state.towers.sumOf { config.towerConfig(it.type).costCoins +
+                                    (it.upgrade?.let { u -> config.upgradeConfig(u).costCoins } ?: 0) }
+                                SummaryRow("Novo povoado", "+$refund moedas de reembolso", AmberLight)
+                            }
                             if (s.reinforcementUsed) {
                                 SummaryRow("Reforço", "Absorveu 1 de dano", MintShield)
                             }
@@ -135,7 +142,7 @@ fun OutcomeOverlay(
                                     contentColor = Slate950,
                                 ),
                             ) {
-                                Text("Onda ${state.waveNumber + 1}", style = MaterialTheme.typography.labelLarge)
+                                Text(if (position.isLastWave) "Fase ${next.stage}" else "Onda ${next.wave}", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -153,7 +160,7 @@ fun OutcomeOverlay(
                             color = RoseEnemy,
                         )
                         Text(
-                            text = "O ponto de retorno da onda ${state.waveNumber} está salvo.",
+                            text = "O ponto de retorno da onda ${config.campaignPosition(state.waveNumber).wave} está salvo.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Slate300,
                         )
@@ -181,14 +188,14 @@ fun OutcomeOverlay(
                                     contentColor = Slate950,
                                 ),
                             ) {
-                                Text("Repetir onda ${state.waveNumber}", style = MaterialTheme.typography.labelLarge)
+                                Text("Repetir onda ${config.campaignPosition(state.waveNumber).wave}", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
 
                     GamePhase.VICTORY -> {
                         Text(
-                            text = "Fase vencida!",
+                            text = "Primeira temporada vencida!",
                             style = MaterialTheme.typography.headlineSmall,
                             color = MintShield,
                         )

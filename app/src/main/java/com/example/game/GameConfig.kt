@@ -21,6 +21,12 @@ data class UpgradeConfig(
     val costCoins: Int,
 )
 
+enum class EnemyKind { RAIDER, RUNNER, ARMORED, ROBOT, MECHA, MID_BOSS, BOSS }
+
+data class CampaignPosition(val stage: Int, val wave: Int, val waveCount: Int) {
+    val isLastWave: Boolean get() = wave == waveCount
+}
+
 data class WaveConfig(
     val waveNumber: Int,
     val enemyCount: Int,
@@ -28,6 +34,7 @@ data class WaveConfig(
     val spawnIntervalSec: Float,
     val enemySpeedCellsPerSec: Float,
     val coreDamage: Int = 1,
+    val enemyKinds: List<EnemyKind> = emptyList(),
 )
 
 data class GameConfig(
@@ -73,7 +80,7 @@ data class GameConfig(
     val normalSpeedMultiplier: Float = 1f,
     val fastSpeedMultiplier: Float = 2f,
 
-    // Fase de teste com 6 ondas (fácil de ampliar adicionando novos WaveConfig)
+    // Campanha de teste: 5 ondas na primeira fase, 10 nas demais.
     val waves: List<WaveConfig> = DEFAULT_WAVES,
 ) {
     private val starterTowers = listOf(
@@ -86,6 +93,41 @@ data class GameConfig(
     fun towerConfig(type: TowerType): TowerConfig = starterTowers.getValue(type)
 
     val totalWaves: Int get() = waves.size
+
+    val stageCount: Int get() = if (waves === DEFAULT_WAVES || waves.size == 95) 10 else 1
+
+    fun campaignPosition(waveNumber: Int): CampaignPosition {
+        if (stageCount == 1) return CampaignPosition(1, waveNumber, totalWaves)
+        return if (waveNumber <= 5) CampaignPosition(1, waveNumber, 5)
+        else CampaignPosition(2 + (waveNumber - 6) / 10, (waveNumber - 6) % 10 + 1, 10)
+    }
+
+    // Layout deterministic by stage. The straight corridor remains open; a
+    // reserved upper/lower slot near its middle always affords a starter tower.
+    fun layoutForStage(stage: Int): GameConfig {
+        if (stage <= 1 || cols != 10 || rows != 7) return this
+        val curated = setOf(GridPos(2,1), GridPos(4,1), GridPos(7,1), GridPos(9,1),
+            GridPos(1,4), GridPos(3,4), GridPos(5,4), GridPos(7,4))
+        if (stage == 2) return copy(towerSlots = curated)
+        val random = kotlin.random.Random(stage * 733)
+        val anchor = GridPos(4,1)
+        val candidates = (1..8).flatMap { col -> listOf(GridPos(col,1), GridPos(col,4)) }
+            .filter { it != anchor }.shuffled(random)
+        return copy(towerSlots = (listOf(anchor) + candidates.take(7)).toSet())
+    }
+
+    fun bossName(waveNumber: Int): String? {
+        val p = campaignPosition(waveNumber)
+        return when {
+            p.isLastWave && p.stage == 1 -> "Zé da Ferrugem"
+            p.isLastWave && p.stage == 2 -> "Coronel Bento do Açude"
+            p.isLastWave && p.stage == 3 -> "Coronel Severino da Seca"
+            p.isLastWave && p.stage == 10 -> "Comandante da Rede"
+            p.isLastWave -> "Comandante da fase ${p.stage}"
+            p.stage > 1 && p.wave == 6 -> if (p.stage >= 3) "Mecha de escolta" else "Capanga do coronel"
+            else -> null
+        }
+    }
 
     fun upgradeConfig(upgrade: TowerUpgrade): UpgradeConfig = when (upgrade) {
         TowerUpgrade.DAMAGE -> UpgradeConfig(
@@ -118,7 +160,7 @@ data class GameConfig(
         pos.col in 0 until cols && pos.row in 0 until rows
 
     companion object {
-        val DEFAULT_WAVES: List<WaveConfig> = listOf(
+        val LEGACY_WAVES: List<WaveConfig> = listOf(
             WaveConfig(waveNumber = 1, enemyCount = 4, enemyHp = 28f, spawnIntervalSec = 1.55f, enemySpeedCellsPerSec = 0.95f),
             WaveConfig(waveNumber = 2, enemyCount = 5, enemyHp = 38f, spawnIntervalSec = 1.45f, enemySpeedCellsPerSec = 0.98f),
             WaveConfig(waveNumber = 3, enemyCount = 6, enemyHp = 50f, spawnIntervalSec = 1.35f, enemySpeedCellsPerSec = 1.00f),
@@ -126,5 +168,31 @@ data class GameConfig(
             WaveConfig(waveNumber = 5, enemyCount = 8, enemyHp = 78f, spawnIntervalSec = 1.15f, enemySpeedCellsPerSec = 1.05f),
             WaveConfig(waveNumber = 6, enemyCount = 9, enemyHp = 94f, spawnIntervalSec = 1.10f, enemySpeedCellsPerSec = 1.08f),
         )
+
+        val DEFAULT_WAVES: List<WaveConfig> = buildList {
+            addAll(LEGACY_WAVES.take(4))
+            add(LEGACY_WAVES[4].copy(enemyCount = 7,
+                enemyKinds = List(6) { EnemyKind.RAIDER } + EnemyKind.BOSS))
+            for (stage in 2..10) for (wave in 1..10) {
+                val count = (7 + wave / 2 + (stage - 2) / 2).coerceAtMost(16)
+                val hp = 49f + (stage - 2) * 11f + wave * 4f
+                val speed = 0.96f + stage * 0.02f + wave * 0.007f
+                val kinds = List(count) { i ->
+                    when {
+                        i == count - 1 && wave == 10 -> EnemyKind.BOSS
+                        i == count - 1 && wave == 6 -> EnemyKind.MID_BOSS
+                        stage >= 4 && (i + stage + wave) % 7 == 0 -> EnemyKind.MECHA
+                        stage >= 3 && (i + stage + wave) % 4 == 0 -> EnemyKind.ROBOT
+                        stage >= 3 && i % 5 == 0 -> EnemyKind.ARMORED
+                        stage >= 3 && (i + wave) % 3 == 0 -> EnemyKind.RUNNER
+                        stage == 2 && (i + wave) % 5 == 0 -> EnemyKind.RUNNER
+                        else -> EnemyKind.RAIDER
+                    }
+                }
+                add(WaveConfig(size + 1, count, hp,
+                    (1.40f - wave * 0.025f - (stage - 2) * 0.04f).coerceAtLeast(0.82f),
+                    speed, enemyKinds = kinds))
+            }
+        }
     }
 }

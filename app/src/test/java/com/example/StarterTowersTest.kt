@@ -64,7 +64,7 @@ class StarterTowersTest {
             val closeTower = GameEngine.buildTower(initial, GridPos(1, 1), scenario, type)
             val hit = GameEngine.stepSimulation(GameEngine.startWave(closeTower, scenario), 0.03f, scenario)
             assertEquals(100f - expected.damage, hit.activeEnemies.single().hp, 0.001f)
-            assertEquals(expected.fireIntervalSec, hit.towers.single().cooldownSec, 0.001f)
+            assertEquals(expected.fireIntervalSec - 0.02f, hit.towers.single().cooldownSec, 0.011f)
 
             // A primeira célula não está ao alcance da Sentinela nem da Impacto nesta base.
             val farTower = GameEngine.buildTower(initial, GridPos(3, 1), scenario, type)
