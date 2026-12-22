@@ -8,7 +8,7 @@ data class GridPos(
     val row: Int,
 )
 
-enum class TowerType { BASIC, IMPACT, WATCH }
+enum class TowerType { BASIC, IMPACT, WATCH, BOITATA }
 
 enum class TowerUpgrade {
     DAMAGE,
@@ -39,6 +39,8 @@ data class Tower(
     val levelCoinsSpent: Int = 0,
     val shotsFired: Int = 0,
     val legacyVigia: Boolean = false,
+    val pulseAgeSec: Float = -1f,
+    val pulseHitIds: Set<String> = emptySet(),
 )
 
 @Immutable
@@ -62,10 +64,11 @@ data class ActiveEnemy(
     /** Progresso contínuo ao longo de activePath (0f = entrada, lastIndex = núcleo). */
     val pathProgress: Float,
     val slowRemainingSec: Float = 0f,
+    val supportSlowRemainingSec: Float = 0f,
     val hitFlashSec: Float = 0f,
     val kind: EnemyKind = EnemyKind.RAIDER,
 ) {
-    val isSlowed: Boolean get() = slowRemainingSec > 0f
+    val isSlowed: Boolean get() = slowRemainingSec > 0f || supportSlowRemainingSec > 0f
 }
 
 @Immutable

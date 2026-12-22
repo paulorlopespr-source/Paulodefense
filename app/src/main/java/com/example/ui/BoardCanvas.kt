@@ -190,7 +190,7 @@ internal fun BoardSection(
                     val tower = state.towers.firstOrNull { it.pos == selection.pos }
                     val type = tower?.type ?: chosenTower
                     val accent = towerColor(tower?.upgrade, isEmpty = false, type = type)
-                    val range = config.towerConfig(type).rangeCells
+                    val range = tower?.let{config.towerConfig(it).rangeCells} ?: config.towerConfig(type).rangeCells
                     val rx = range * cellW
                     val ry = range * cellH
                     val corner = Offset(center.x - rx, center.y - ry)
@@ -235,6 +235,16 @@ internal fun BoardSection(
                     textMeasurer = textMeasurer,
                 )
 
+                // Expanding support wave uses the exact simulated radius, before tower sprites.
+                state.towers.filter { it.type == TowerType.BOITATA && it.pulseAgeSec >= 0f }.forEach { t ->
+                    val fraction = (t.pulseAgeSec/config.boitataExpansionSec).coerceIn(0f,1f)
+                    val radius = config.towerConfig(t).rangeCells * fraction
+                    val center = cellCenter(t.pos,cellW,cellH)
+                    val size = Size(2*radius*cellW,2*radius*cellH)
+                    val corner = center-Offset(size.width/2,size.height/2)
+                    drawOval(Color(0xFFFFA63B).copy(alpha=(1f-fraction)*.55f),corner,size,style=Stroke(7.dp.toPx()))
+                    drawOval(Color(0xFFFFE47D).copy(alpha=(1f-fraction)*.85f),corner,size,style=Stroke(2.dp.toPx()))
+                }
                 // 8. Torres construídas
                 state.towers.forEach { tower ->
                     val isSelected = selection is TileSelection.TowerSlot && selection.pos == tower.pos
@@ -251,6 +261,9 @@ internal fun BoardSection(
 
                     drawRaider(Offset(cx, cy), boxSize, enemy.id, enemy.hitFlashSec > 0f, (state.elapsedTimeSec % 1f), enemy.kind)
 
+                    if (state.waveNumber >= 20 && enemy.kind in setOf(com.example.game.EnemyKind.ARMORED,com.example.game.EnemyKind.ROBOT,com.example.game.EnemyKind.MECHA)) {
+                        drawCircle(Color(0xFFFFD37A),boxSize*.60f,Offset(cx,cy),style=Stroke(1.5.dp.toPx()))
+                    }
                     // Borda azul quando sob Lentidão
                     if (enemy.isSlowed) {
                         drawRoundRect(
@@ -722,6 +735,11 @@ private fun DrawScope.drawTower(
         return
     }
 
+    if (tower.type == TowerType.BOITATA) {
+        drawBoitata(center, cell, tower)
+        return
+    }
+
     // Base escura
     drawCircle(
         color = Slate950,
@@ -910,6 +928,42 @@ private fun DrawScope.drawCostureira(center: Offset, cell: Float, tower: Tower) 
     }
 }
 
+/** Approved Boitatá V2 spirit orb in its wooden/copper cradle. */
+private fun DrawScope.drawBoitata(center: Offset, cell: Float, tower: Tower) {
+    val level=tower.level.coerceIn(1,4)
+    val span=cell*.84f
+    fun p(x:Float,y:Float)=center+Offset(x*span,y*span)
+    fun rect(c:Color,x:Float,y:Float,w:Float,h:Float,r:Float=.04f)=drawRoundRect(c,p(x,y),Size(w*span,h*span),CornerRadius(r*span))
+    val gold=Color(0xFFCE8B35);val cyan=Color(0xFF62E5DD)
+    val cradle=when(level){1->Color(0xFF604638);2->Color(0xFFB96F2C);3->Color(0xFF28857F);else->Color(0xFFB44A32)}
+    drawOval(Color(0xFF4B352D).copy(alpha=.50f),p(-.39f,.19f),Size(span*.79f,span*.25f))
+    rect(Color(0xFF996B41),-.27f,.22f,.54f,.18f)
+    rect(Color(0xFFCFB17F),-.27f,.18f,.54f,.12f)
+    rect(Color(0xFF82482F),-.15f,-.05f,.30f,.28f)
+    if(level>=3)rect(if(level==4)cyan else Color(0xFF247E79),-.20f,.30f,.40f,.05f)
+    val holder=Path().apply{
+        moveTo(p(-.34f,-.25f).x,p(-.34f,-.25f).y)
+        quadraticBezierTo(p(-.43f,.09f).x,p(-.43f,.09f).y,p(0f,.14f).x,p(0f,.14f).y)
+        quadraticBezierTo(p(.43f,.09f).x,p(.43f,.09f).y,p(.34f,-.25f).x,p(.34f,-.25f).y)
+        lineTo(p(.22f,-.24f).x,p(.22f,-.24f).y)
+        quadraticBezierTo(p(.27f,-.01f).x,p(.27f,-.01f).y,p(0f,.01f).x,p(0f,.01f).y)
+        quadraticBezierTo(p(-.27f,-.01f).x,p(-.27f,-.01f).y,p(-.22f,-.24f).x,p(-.22f,-.24f).y);close()
+    }
+    drawPath(holder,cradle);drawPath(holder,gold,style=Stroke(span*.025f))
+    drawCircle(if(level>=3)cyan else gold,span*.06f,p(0f,.07f))
+    val flame=Path().apply{
+        moveTo(p(0f,-.06f).x,p(0f,-.06f).y)
+        cubicTo(p(-.33f,-.10f).x,p(-.33f,-.10f).y,p(-.22f,-.40f).x,p(-.22f,-.40f).y,p(.02f,-.49f).x,p(.02f,-.49f).y)
+        quadraticBezierTo(p(.15f,-.57f).x,p(.15f,-.57f).y,p(.08f,-.67f).x,p(.08f,-.67f).y)
+        cubicTo(p(.34f,-.51f).x,p(.34f,-.51f).y,p(.07f,-.39f).x,p(.07f,-.39f).y,p(.21f,-.30f).x,p(.21f,-.30f).y)
+        quadraticBezierTo(p(.32f,-.08f).x,p(.32f,-.08f).y,p(0f,-.06f).x,p(0f,-.06f).y);close()
+    }
+    drawCircle(Color(0xFFFFB732).copy(alpha=.2f),span*.31f,p(0f,-.28f))
+    drawPath(flame,Color(0xFFF47721))
+    drawCircle(Color(0xFFFFCC38),span*.15f,p(0f,-.25f))
+    drawCircle(Color(0xFFFFF0A1),span*.078f,p(-.035f,-.23f))
+}
+
 private fun cellCenter(pos: GridPos, cellW: Float, cellH: Float): Offset =
     Offset((pos.col + 0.5f) * cellW, (pos.row + 0.5f) * cellH)
 
@@ -920,5 +974,6 @@ fun towerColor(upgrade: TowerUpgrade?, isEmpty: Boolean, type: TowerType = Tower
     upgrade == TowerUpgrade.REINFORCEMENT -> MintShield
     type == TowerType.IMPACT -> OrangeDamage
     type == TowerType.WATCH -> Color(0xFFD1A2F1)
+    type == TowerType.BOITATA -> Color(0xFFFFB849)
     else -> BlueTower
 }

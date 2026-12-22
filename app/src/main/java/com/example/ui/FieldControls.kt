@@ -140,7 +140,7 @@ internal fun FieldControls(
     val buyPreview = tool == PlacementTool.TOWER && slot != null && selectedTower == null
     Surface(color = Slate850, shape = MaterialTheme.shapes.medium) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val oneLine = maxWidth >= 680.dp
+            val oneLine = maxWidth >= 820.dp
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp)
                     .testTag("field_tool_strip"),
@@ -164,7 +164,8 @@ internal fun FieldControls(
                     ) {
                         Text(
                             "Restam ${state.pendingEnemies.size + state.activeEnemies.size}/${state.totalWaveEnemies}" +
-                                (config.bossName(state.waveNumber)?.let { " · $it" } ?: ""),
+                                (config.bossName(state.waveNumber)?.let { " · $it" } ?: "") +
+                                if(state.waveNumber>=20) " · Blindagem" else "",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelMedium,
                             color = AmberLight,
@@ -202,8 +203,9 @@ internal fun FieldControls(
                             TowerType.BASIC -> "Parabelo: econômica. Toque num + ou numa casa."
                             TowerType.IMPACT -> "Papo Amarelo Solar: laser dourado. Toque num + ou numa casa."
                             TowerType.WATCH -> "Costureira: disparos rápidos. Toque num + ou numa casa."
+                            TowerType.BOITATA -> "Boitatá: pulso circular que atrasa inimigos, sem dano."
                         }
-                        else -> if (state.waveNumber > 30) "Blindagem crescente: arsenal avançado ainda em desenvolvimento." else if (config.campaignPosition(state.waveNumber).stage >= 3) "Robôs blindados resistem aos ataques comuns. Costureira: ataques rápidos." else "Use Bloco para desviar ou escolha uma defesa."
+                        else -> if (state.waveNumber > 30) "Blindagem crescente: arsenal avançado ainda em desenvolvimento." else if (state.waveNumber >= 20) "Robôs blindados resistem aos ataques comuns. Costureira: ataques rápidos." else "Use Bloco para desviar ou escolha uma defesa."
                     }
                     FieldHint(label + if (tool == PlacementTool.BLOCK && !label.contains("Blocos:")) " · ${config.nextBlockLabel(state.waveNumber)}" else "", Modifier.padding(start = 4.dp), maxLines = 1)
                     if ((selectedTower != null && !selectedTower.legacyVigia) || (selectedTower == null && tool == PlacementTool.TOWER)) {
@@ -264,13 +266,13 @@ private fun WeaponInfo(state: GameState, config: GameConfig, tower: com.example.
     val interval = { n: Float -> "%.2f".format(java.util.Locale.ROOT,n).replace('.',',') }
     Row(Modifier.fillMaxWidth().testTag("parabelo_stats"), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text("${stats.label} N$level · Dano ${effectiveDamage.toInt()} · ${interval(stats.fireIntervalSec)}s (${interval(1f/stats.fireIntervalSec)}/s) · Alcance ${interval(stats.rangeCells)} · Precisão ${stats.accuracy}%",
+        Text(if(type==TowerType.BOITATA) "Boitatá N$level · Lentidão 30% / 2s · Área ${interval(stats.rangeCells)} · Pulso a cada 3s · Precisão N/A" else "${stats.label} N$level · Dano ${effectiveDamage.toInt()} · ${interval(stats.fireIntervalSec)}s (${interval(1f/stats.fireIntervalSec)}/s) · Alcance ${interval(stats.rangeCells)} · Precisão ${stats.accuracy}%",
             modifier = Modifier.weight(1f), color = AmberLight, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (tower != null && next != null && nextStats != null) {
             val locked = state.phase != GamePhase.PLANNING || tower.lastLevelWave == state.waveNumber
             TextButton(onClick = { onLevel(tower.pos) }, enabled = !locked && state.coins >= next,
-                modifier = Modifier.testTag(when(type){TowerType.BASIC->"parabelo_level_button";TowerType.IMPACT->"solar_level_button";TowerType.WATCH->"costureira_level_button"}), contentPadding = PaddingValues(horizontal=4.dp)) {
-                Text(if (locked) "Próxima onda" else "N${level+1} · $next moedas · +${(nextStats.damage-stats.damage).toInt()} dano · ${interval(nextStats.fireIntervalSec)}s", maxLines=2)
+                modifier = Modifier.testTag(when(type){TowerType.BASIC->"parabelo_level_button";TowerType.IMPACT->"solar_level_button";TowerType.WATCH->"costureira_level_button";TowerType.BOITATA->"boitata_level_button"}), contentPadding = PaddingValues(horizontal=4.dp)) {
+                Text(if (locked) "Próxima onda" else if(type==TowerType.BOITATA) "N${level+1} · $next moedas · Área ${interval(nextStats.rangeCells)}" else "N${level+1} · $next moedas · +${(nextStats.damage-stats.damage).toInt()} dano · ${interval(nextStats.fireIntervalSec)}s", maxLines=2)
             }
         } else if (tower != null && level == 4) Text("MÁX.", color = MintShield, style = MaterialTheme.typography.labelMedium)
         else if (tower == null) Text("${stats.costCoins} moedas", color = AmberLight, style = MaterialTheme.typography.labelMedium)
@@ -351,6 +353,7 @@ private fun ArsenalStrip(
                 TowerType.BASIC -> Icons.Rounded.Shield
                 TowerType.IMPACT -> Icons.Rounded.FlashOn
                 TowerType.WATCH -> Icons.Rounded.MyLocation
+                TowerType.BOITATA -> Icons.Rounded.FlashOn
             }
             ArsenalTile(
                 modifier = Modifier.weight(1f),

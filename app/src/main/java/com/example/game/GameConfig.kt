@@ -74,6 +74,9 @@ data class GameConfig(
     val slowSpeedMultiplier: Float = 0.75f, // -25% velocidade
     val slowDurationSec: Float = 1.0f, // renova duração sem acumular intensidade
 
+    val boitataSlowMultiplier: Float = 0.70f,
+    val boitataSlowDurationSec: Float = 2f,
+    val boitataExpansionSec: Float = 0.8f,
     val reinforcementUpgradeCost: Int = 30,
     val reinforcementCoreDamageReduction: Int = 1, // 1 vez por onda para toda a base
 
@@ -89,11 +92,13 @@ data class GameConfig(
         TowerConfig(TowerType.BASIC, "Parabelo", towerCostCoins, towerBaseDamage, towerRangeCells, towerFireIntervalSec, 85),
         TowerConfig(TowerType.IMPACT, "Papo Amarelo Solar", 70, 20f, 2.65f, 0.90f, 95),
         TowerConfig(TowerType.WATCH, "Costureira", 120, 14f, 3.50f, 0.30f, 78),
+        TowerConfig(TowerType.BOITATA, "Boitatá", 150, 0f, 1.8f, 3f, 100),
     ).associateBy { it.id }
 
     fun towerConfig(type: TowerType, level: Int = 1): TowerConfig {
         val base = starterTowers.getValue(type)
         if (level <= 1) return base
+        if (type == TowerType.BOITATA) return base.copy(rangeCells = when(level.coerceIn(1,4)){2->2.3f;3->2.8f;else->3.3f})
         if (type == TowerType.WATCH) return when (level.coerceIn(1,4)) {
             2 -> base.copy(damage = 17f, fireIntervalSec = 0.27f)
             3 -> base.copy(damage = 20f, fireIntervalSec = 0.24f)
@@ -115,7 +120,7 @@ data class GameConfig(
         else towerConfig(tower.type, tower.level)
     fun towerUnlocked(type: TowerType, wave: Int): Boolean = true
     fun enemyDamageFactor(tower: Tower, enemy: EnemyKind, wave: Int): Float {
-        if (enemy != EnemyKind.ROBOT && enemy != EnemyKind.MECHA) return 1f
+        if (wave < 20 || (enemy != EnemyKind.ROBOT && enemy != EnemyKind.MECHA && enemy != EnemyKind.ARMORED)) return 1f
         val stage = campaignPosition(wave).stage
         if (stage < 3) return 1f
         val earlyFactor = if (tower.type == TowerType.WATCH && !tower.legacyVigia) 0.85f else 0.60f
@@ -125,7 +130,7 @@ data class GameConfig(
         return earlyFactor * lateFactor
     }
 
-    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if (tower.type == TowerType.WATCH) when(tower.level) {
+    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if (tower.type == TowerType.BOITATA) when(tower.level){1->50;2->75;3->105;else->null} else if (tower.type == TowerType.WATCH) when(tower.level) {
         1 -> 45
         2 -> 75
         3 -> 110
@@ -252,7 +257,7 @@ data class GameConfig(
                         i == count - 1 && wave == 6 -> EnemyKind.MID_BOSS
                         stage >= 4 && (i + stage + wave) % (if(stage>=7)4 else 7) == 0 -> EnemyKind.MECHA
                         stage >= 3 && (i + stage + wave) % (if(stage>=5)3 else 4) == 0 -> EnemyKind.ROBOT
-                        stage >= 3 && i % 5 == 0 -> EnemyKind.ARMORED
+                        stage >= 3 && (stage > 3 || wave >= 5) && i % 5 == 0 -> EnemyKind.ARMORED
                         stage >= 3 && (i + wave) % 3 == 0 -> EnemyKind.RUNNER
                         stage == 2 && (i + wave) % 5 == 0 -> EnemyKind.RUNNER
                         else -> EnemyKind.RAIDER

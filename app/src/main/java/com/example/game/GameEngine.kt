@@ -334,13 +334,13 @@ object GameEngine {
             blocksRemaining = state.blocksRemaining,
             coreHp = state.coreHp,
             placedBlocks = state.placedBlocks,
-            towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0) },
+            towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet()) },
             enemyQueue = queue,
             bonusPaidWaves = state.bonusPaidWaves,
             undoStack = state.undoStack,
         )
 
-        val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0) }
+        val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet()) }
 
         return state.copy(
             phase = GamePhase.WAVE_RUNNING,
@@ -373,7 +373,7 @@ object GameEngine {
     ): GameState {
         val cp = state.checkpoint ?: return state
         val path = Pathfinder.findShortestPath(config.layoutForStage(state.layoutStage), cp.placedBlocks).orEmpty()
-        val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0) }
+        val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0, pulseAgeSec = -1f, pulseHitIds = emptySet()) }
 
         return state.copy(
             phase = GamePhase.PLANNING,
@@ -538,7 +538,11 @@ object GameEngine {
         // 2. Movimento ao longo de activePath (respeitando Lentidão sem acumular intensidade)
         val remainingAfterMove = ArrayList<ActiveEnemy>(enemies.size)
         for (enemy in enemies) {
-            val speedFactor = if (enemy.slowRemainingSec > 0f) config.slowSpeedMultiplier else 1f
+            // Two independent timers: the strongest effect applies, never multiply slows.
+            val speedFactor = minOf(
+                if (enemy.slowRemainingSec > 0f) config.slowSpeedMultiplier else 1f,
+                if (enemy.supportSlowRemainingSec > 0f) config.boitataSlowMultiplier else 1f,
+            )
             val nextProgress = enemy.pathProgress + enemy.speedCellsPerSec * speedFactor * dt
             val nextSlow = (enemy.slowRemainingSec - dt).coerceAtLeast(0f)
             val nextFlash = (enemy.hitFlashSec - dt).coerceAtLeast(0f)
@@ -585,6 +589,7 @@ object GameEngine {
                     enemy.copy(
                         pathProgress = nextProgress,
                         slowRemainingSec = nextSlow,
+                        supportSlowRemainingSec = (enemy.supportSlowRemainingSec - dt).coerceAtLeast(0f),
                         hitFlashSec = nextFlash,
                     )
                 )
@@ -593,6 +598,43 @@ object GameEngine {
 
         // 3. Disparo automático das torres
         val updatedTowers = state.towers.map { tower ->
+            if (tower.type == TowerType.BOITATA) {
+                val stats = config.towerConfig(tower)
+                var cooldown = (tower.cooldownSec - dt).coerceAtLeast(0f)
+                var age = tower.pulseAgeSec
+                var hitIds = tower.pulseHitIds
+                if (cooldown <= 0f && age < 0f) {
+                    age = 0f
+                    cooldown = stats.fireIntervalSec
+                    hitIds = emptySet()
+                }
+                if (age >= 0f) {
+                    val oldRadius = stats.rangeCells * (age / config.boitataExpansionSec).coerceIn(0f,1f)
+                    val newAge = (age + dt).coerceAtMost(config.boitataExpansionSec)
+                    val newRadius = stats.rangeCells * (newAge / config.boitataExpansionSec).coerceIn(0f,1f)
+                    val caught = hitIds.toMutableSet()
+                    for (index in remainingAfterMove.indices) {
+                        val enemy = remainingAfterMove[index]
+                        if (enemy.id in caught) continue
+                        val (x,y) = positionAlongPath(path,enemy.pathProgress)
+                        val current = hypot(x-tower.pos.col,y-tower.pos.row)
+                        val previousEnemy = state.activeEnemies.firstOrNull { it.id == enemy.id }
+                        val (px,py) = positionAlongPath(path,previousEnemy?.pathProgress ?: 0f)
+                        val previous = hypot(px-tower.pos.col,py-tower.pos.row)
+                        // True expanding wavefront crossing, not a persistent aura.
+                        val before = previous-oldRadius
+                        val after = current-newRadius
+                        if ((before >= 0f && after <= 0f) || (before <= 0f && after >= 0f)) {
+                            caught.add(enemy.id)
+                            remainingAfterMove[index] = enemy.copy(supportSlowRemainingSec =
+                                max(enemy.supportSlowRemainingSec,config.boitataSlowDurationSec))
+                        }
+                    }
+                    hitIds = caught
+                    age = if(newAge >= config.boitataExpansionSec) -1f else newAge
+                }
+                return@map tower.copy(cooldownSec=cooldown,pulseAgeSec=age,pulseHitIds=hitIds)
+            }
             var cooldown = (tower.cooldownSec - dt).coerceAtLeast(0f)
             var shots = tower.shotsFired
             var angle = tower.aimAngleDeg
