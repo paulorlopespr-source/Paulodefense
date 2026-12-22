@@ -154,6 +154,7 @@ object GameEngine {
         if (state.towers.any { it.pos == pos }) {
             return state.copy(statusMessage = "Este espaço já tem uma torre.")
         }
+        if(!config.towerUnlocked(type,state.waveNumber))return state.copy(statusMessage="Impiedoso liberado a partir da onda 30.")
         val spec = config.towerConfig(type)
         if (state.coins < spec.costCoins) {
             return state.copy(statusMessage = "Moedas insuficientes (${spec.costCoins} necessárias).")
@@ -312,7 +313,7 @@ object GameEngine {
             EnemySpec("w${waveConfig.waveNumber}_e$index",
                 waveConfig.enemyHp * hpFactor, waveConfig.enemySpeedCellsPerSec * speedFactor,
                 waveConfig.coreDamage + if (kind == EnemyKind.BOSS || kind == EnemyKind.MID_BOSS) 1 else 0,
-                config.killRewardCoins * rewardFactor, kind)
+                config.killRewardCoins * rewardFactor, kind, config.energyShieldHp(waveConfig.waveNumber,index,waveConfig.enemyHp*hpFactor,kind))
         }
 
     fun startWave(
@@ -352,7 +353,7 @@ object GameEngine {
             pendingEnemies = queue,
             totalWaveEnemies = queue.size,
             activeEnemies = emptyList(),
-            projectiles = emptyList(),
+            projectiles = emptyList(), burnZones = emptyList(),
             notices = emptyList(),
             simulationRemainderSec = 0.0,
             spawnTimerSec = 0f, // Primeiro inimigo entra imediatamente
@@ -389,7 +390,7 @@ object GameEngine {
             pendingEnemies = emptyList(),
             totalWaveEnemies = 0,
             activeEnemies = emptyList(),
-            projectiles = emptyList(),
+            projectiles = emptyList(), burnZones = emptyList(),
             notices = emptyList(),
             simulationRemainderSec = 0.0,
             spawnTimerSec = 0f,
@@ -433,7 +434,7 @@ object GameEngine {
                 coins = state.coins + refund, blocksRemaining = config.startingBlocks,
                 placedBlocks = emptySet(), towers = emptyList(), activePath = Pathfinder.findShortestPath(newLayout, emptySet()).orEmpty(),
                 selection = TileSelection.None, undoStack = emptyList(), checkpoint = null,
-                pendingEnemies = emptyList(), activeEnemies = emptyList(), projectiles = emptyList(), notices = emptyList(),
+                pendingEnemies = emptyList(), activeEnemies = emptyList(), projectiles = emptyList(), burnZones = emptyList(), notices = emptyList(),
                 paidEnemyIds = emptySet(), waveDefeatedCount = 0, waveLeakedCount = 0, waveKillCoinsEarned = 0,
                 reinforcementChargeAvailable = false, reinforcementUsedThisWave = false, lastWaveSummary = null,
                 bestWaveReached = max(state.bestWaveReached, nextWave),
@@ -449,7 +450,7 @@ object GameEngine {
             undoStack = emptyList(),
             pendingEnemies = emptyList(),
             activeEnemies = emptyList(),
-            projectiles = emptyList(),
+            projectiles = emptyList(), burnZones = emptyList(),
             notices = emptyList(),
             paidEnemyIds = emptySet(),
             waveDefeatedCount = 0,
@@ -530,6 +531,7 @@ object GameEngine {
                     rewardCoins = spec.rewardCoins,
                     pathProgress = 0f,
                     kind = spec.kind,
+                    shieldHp=spec.shieldHp,maxShieldHp=spec.shieldHp,
                 )
             )
             spawnTimer = waveConfig.spawnIntervalSec
@@ -591,12 +593,38 @@ object GameEngine {
                         slowRemainingSec = nextSlow,
                         supportSlowRemainingSec = (enemy.supportSlowRemainingSec - dt).coerceAtLeast(0f),
                         armorWeakening = enemy.armorWeakening.mapValues { (_,time) -> (time-dt).coerceAtLeast(0f) }.filterValues { it>0f },
+                        burnEffects = enemy.burnEffects.mapValues{(_,time)->(time-dt).coerceAtLeast(0f)}.filterValues{it>0f},
                         hitFlashSec = nextFlash,
                     )
                 )
             }
         }
 
+        // All damage, including persistent fictional burning, pays kill reward at most once.
+        val burnZones=state.burnZones.map{it.copy(remainingSec=(it.remainingSec-dt).coerceAtLeast(0f))}.filter{it.remainingSec>0f}.toMutableList()
+        fun damageEnemy(index:Int,raw:Float,tower:Tower,slow:Float?=null,burn:Int=0){
+            val enemy=remainingAfterMove[index]
+            val damaged=config.damageThroughShield(enemy,raw,tower,state.waveNumber)
+            if(damaged.hp<=0f){
+                remainingAfterMove.removeAt(index)
+                if(paidIds.add(enemy.id)){
+                    coins+=enemy.rewardCoins;killCoinsEarned+=enemy.rewardCoins;defeatedCount++
+                    val (x,y)=positionAlongPath(path,enemy.pathProgress)
+                    notices.add(FloatingNotice(id=nextNoticeId++,text="+${enemy.rewardCoins}",col=x,row=y-.2f,kind=NoticeKind.COIN,durationSec=.85f))
+                }
+            }else{
+                val effects=if(burn>0) damaged.burnEffects+(burn to max(damaged.burnEffects[burn]?:0f,4f)) else damaged.burnEffects
+                remainingAfterMove[index]=damaged.copy(slowRemainingSec=slow?:damaged.slowRemainingSec,
+                    burnEffects=effects,hitFlashSec=if(raw>=1f && burn==0) .14f else damaged.hitFlashSec)
+            }
+        }
+        for(i in remainingAfterMove.indices.reversed()){
+            val enemy=remainingAfterMove[i]
+            val (x,y)=positionAlongPath(path,enemy.pathProgress)
+            val zoneBurn=burnZones.filter{hypot(x-it.col,y-it.row)<=it.radius}.maxOfOrNull{it.damagePerSec}?:0
+            val dps=max(zoneBurn,enemy.burnDps)
+            if(dps>0)damageEnemy(i,dps*dt,Tower("burn",config.core,type=TowerType.IMPIEDOSO),burn=zoneBurn)
+        }
         // 3. Disparo automático das torres
         // Evaluate marks for all support towers before any attack, independent of buy order.
         val candidateMap=state.towers.filter{it.type==TowerType.CARCARA}.associate { tower ->
@@ -695,7 +723,7 @@ object GameEngine {
                         stats.damage
                     }
 
-                    val newHp = target.hp - damage * (if(critical) config.carcaraCritMultiplier else 1f) * config.enemyDamageFactor(tower,target.kind,state.waveNumber,target.armorWeakeningPercent)
+                    val rawDamage = damage * (if(critical) config.carcaraCritMultiplier else 1f)
                     // Lentidão: renova duração sem acumular intensidade (sempre 1.0s em 75% vel.)
                     val newSlow = if (hit && tower.upgrade == TowerUpgrade.SLOW) {
                         config.slowDurationSec
@@ -716,31 +744,18 @@ object GameEngine {
                     )
 
                     if(critical) notices.add(FloatingNotice(id=nextNoticeId++,text="CRÍTICO",col=tx,row=ty-.4f,kind=NoticeKind.INFO,durationSec=.65f))
-                    if (newHp <= 0f) {
-                        remainingAfterMove.removeAt(targetIndex)
-                        // Recompensa por inimigo paga estritamente uma única vez.
-                        if (paidIds.add(target.id)) {
-                            coins += target.rewardCoins
-                            killCoinsEarned += target.rewardCoins
-                            defeatedCount += 1
-                            notices.add(
-                                FloatingNotice(
-                                    id = nextNoticeId++,
-                                    text = "+${target.rewardCoins}",
-                                    col = tx,
-                                    row = ty - 0.2f,
-                                    kind = NoticeKind.COIN,
-                                    durationSec = 0.85f,
-                                )
-                            )
+                    if(tower.type==TowerType.IMPIEDOSO && hit){
+                        val area=config.impiedosoArea(tower.level);val burn=config.impiedosoBurn(tower.level)
+                        burnZones.add(BurnZone(tx,ty,area,burn,2f))
+                        for(i in remainingAfterMove.indices.reversed()){
+                            val enemy=remainingAfterMove[i]
+                            val (ex,ey)=positionAlongPath(path,enemy.pathProgress)
+                            if(hypot(ex-tx,ey-ty)<=area){
+                                val bonus=if(enemy.id==target.id && critical) config.carcaraCritMultiplier else if(enemy.id!=target.id && config.criticalHit(state.waveNumber,tower.id,enemy.id,ordinal,markChances[enemy.id]?:0)) config.carcaraCritMultiplier else 1f
+                                damageEnemy(i,damage*bonus,tower,burn=burn)
+                            }
                         }
-                    } else {
-                        remainingAfterMove[targetIndex] = target.copy(
-                            hp = newHp,
-                            slowRemainingSec = newSlow,
-                            hitFlashSec = if(hit) 0.14f else target.hitFlashSec,
-                        )
-                    }
+                    }else damageEnemy(targetIndex,rawDamage,tower,slow=newSlow)
 
                     cooldown = stats.fireIntervalSec
                     pulse = 1f
@@ -764,7 +779,7 @@ object GameEngine {
                 towers = updatedTowers,
                 pendingEnemies = pending,
                 activeEnemies = remainingAfterMove,
-                projectiles = projectiles,
+                projectiles = projectiles, burnZones=burnZones,
                 notices = notices,
                 spawnTimerSec = spawnTimer,
                 paidEnemyIds = paidIds,
@@ -805,7 +820,7 @@ object GameEngine {
                 towers = updatedTowers,
                 pendingEnemies = emptyList(),
                 activeEnemies = emptyList(),
-                projectiles = projectiles,
+                projectiles = projectiles, burnZones=burnZones,
                 notices = notices,
                 spawnTimerSec = 0f,
                 paidEnemyIds = paidIds,
@@ -829,7 +844,7 @@ object GameEngine {
             towers = updatedTowers,
             pendingEnemies = pending,
             activeEnemies = remainingAfterMove,
-            projectiles = projectiles,
+            projectiles = projectiles, burnZones=burnZones,
             notices = notices,
             spawnTimerSec = spawnTimer,
             paidEnemyIds = paidIds,

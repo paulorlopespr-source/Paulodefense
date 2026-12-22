@@ -245,6 +245,13 @@ internal fun BoardSection(
                     drawOval((if(t.type==TowerType.CAIPORA) Color(0xFF89E843) else Color(0xFFFFA63B)).copy(alpha=(1f-fraction)*.55f),corner,size,style=Stroke(7.dp.toPx()))
                     drawOval((if(t.type==TowerType.CAIPORA) Color(0xFFD6FF90) else Color(0xFFFFE47D)).copy(alpha=(1f-fraction)*.85f),corner,size,style=Stroke(2.dp.toPx()))
                 }
+                state.burnZones.forEach{ zone->
+                    val size=Size(zone.radius*2*cellW,zone.radius*2*cellH)
+                    val center=Offset((zone.col+.5f)*cellW,(zone.row+.5f)*cellH)
+                    val corner=center-Offset(size.width/2,size.height/2)
+                    drawOval(Color(0xFFFF9D39).copy(alpha=(zone.remainingSec/2f)*.23f),corner,size)
+                    drawOval(Color(0xFFFFC46B).copy(alpha=.75f),corner,size,style=Stroke(2.dp.toPx()))
+                }
                 // 8. Torres construídas
                 state.towers.forEach { tower ->
                     val isSelected = selection is TileSelection.TowerSlot && selection.pos == tower.pos
@@ -274,6 +281,11 @@ internal fun BoardSection(
                         drawLine(Color(0xFFB8FCFF),mark-Offset(arm*1.4f,0f),mark+Offset(arm*1.4f,0f),strokeWidth=1.5.dp.toPx())
                         drawLine(Color(0xFFB8FCFF),mark-Offset(0f,arm*1.4f),mark+Offset(0f,arm*1.4f),strokeWidth=1.5.dp.toPx())
                     }
+                    if(enemy.shieldHp>0f) {
+                        drawCircle(Color(0xFF6AE4FF).copy(alpha=.65f),boxSize*.84f,Offset(cx,cy),style=Stroke(2.4.dp.toPx()))
+                        drawLine(Color(0xFF79E5F9),Offset(cx-boxSize*.40f,cy-boxSize*.74f),Offset(cx-boxSize*.40f+boxSize*.80f*(enemy.shieldHp/enemy.maxShieldHp).coerceIn(0f,1f),cy-boxSize*.74f),strokeWidth=3.dp.toPx())
+                    }
+                    if(enemy.burnDps>0)drawCircle(Color(0xFFFF9C31).copy(alpha=.75f),boxSize*.72f,Offset(cx,cy),style=Stroke(2.dp.toPx()))
                     // Borda azul quando sob Lentidão
                     if (enemy.isSlowed) {
                         drawRoundRect(
@@ -760,6 +772,11 @@ private fun DrawScope.drawTower(
         return
     }
 
+    if (tower.type == TowerType.IMPIEDOSO) {
+        drawImpiedoso(center, cell, tower)
+        return
+    }
+
     // Base escura
     drawCircle(
         color = Slate950,
@@ -1041,6 +1058,32 @@ private fun DrawScope.drawCarcara(center:Offset,cell:Float,tower:Tower){
     if(tower.markedEnemyIds.isNotEmpty())drawCircle(cyan.copy(alpha=.5f),span*.22f,p(0f,-.03f),style=Stroke(span*.026f))
 }
 
+/** Fictional premium solar emitter pictogram with the approved teal/orange design. */
+private fun DrawScope.drawImpiedoso(center:Offset,cell:Float,tower:Tower){
+    val level=tower.level.coerceIn(1,4);val span=cell*.88f
+    fun p(x:Float,y:Float)=center+Offset(x*span,y*span)
+    fun rect(c:Color,x:Float,y:Float,w:Float,h:Float,r:Float=.045f)=drawRoundRect(c,p(x,y),Size(w*span,h*span),CornerRadius(r*span))
+    val gold=Color(0xFFDBA144);val dark=Color(0xFF41383B);val teal=Color(0xFF297A78)
+    val orange=Color(0xFFFF9C31);val shell=if(level==4)Color(0xFFB54C33)else teal
+    drawOval(Color(0xFF493229).copy(alpha=.5f),p(-.46f,.18f),Size(span*.92f,span*.28f))
+    rect(Color(0xFFA77B53),-.36f,.22f,.72f,.17f);rect(dark,-.27f,.08f,.54f,.20f)
+    if(level==4)rect(Color(0xFF4BE5DF),-.26f,.30f,.52f,.05f)
+    rotate(tower.aimAngleDeg+180f,center){
+        rect(dark,-.47f,-.38f,.90f,.23f);rect(dark,-.37f,.02f,.80f,.22f)
+        rect(shell,-.29f,-.35f,.67f,.16f);rect(teal,-.30f,.05f,.68f,.15f)
+        rect(if(level>=2)gold else Color(0xFF956047),-.40f,-.37f,.09f,.58f)
+        rect(Color(0xFF713C27),-.20f,-.15f,.48f,.19f)
+        drawLine(orange,p(-.16f,-.11f),p(.24f,.01f),strokeWidth=span*.045f,cap=StrokeCap.Round)
+        drawLine(Color(0xFFFFDD67),p(-.16f,.01f),p(.24f,-.11f),strokeWidth=span*.040f,cap=StrokeCap.Round)
+        drawOval(dark,p(-.56f,-.38f),Size(span*.22f,span*.36f))
+        drawOval(gold,p(-.54f,-.35f),Size(span*.18f,span*.30f))
+        drawOval(Color(0xFFFFD759),p(-.52f,-.32f),Size(span*.13f,span*.24f))
+        if(level>=2)rect(gold,-.10f,-.35f,.30f,.04f)
+        if(level>=3)repeat(3){i->drawCircle(orange,span*.034f,p(.01f+i*.11f,-.27f))}
+        if(tower.firePulse>0f)drawCircle(orange.copy(alpha=tower.firePulse*.5f),span*.22f,p(-.51f,-.20f))
+    }
+}
+
 private fun cellCenter(pos: GridPos, cellW: Float, cellH: Float): Offset =
     Offset((pos.col + 0.5f) * cellW, (pos.row + 0.5f) * cellH)
 
@@ -1054,5 +1097,6 @@ fun towerColor(upgrade: TowerUpgrade?, isEmpty: Boolean, type: TowerType = Tower
     type == TowerType.BOITATA -> Color(0xFFFFB849)
     type == TowerType.CAIPORA -> Color(0xFF80E342)
     type == TowerType.CARCARA -> Color(0xFF5BDCF7)
+    type == TowerType.IMPIEDOSO -> Color(0xFFFF9B38)
     else -> BlueTower
 }

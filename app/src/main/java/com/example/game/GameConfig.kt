@@ -98,11 +98,13 @@ data class GameConfig(
         TowerConfig(TowerType.BOITATA, "Boitatá", 150, 0f, 1.8f, 3f, 100),
         TowerConfig(TowerType.CAIPORA, "Caipora", 180, 0f, 1.8f, 3f, 100),
         TowerConfig(TowerType.CARCARA, "Carcará", 110, 0f, 1.8f, 2f, 100),
+        TowerConfig(TowerType.IMPIEDOSO, "Impiedoso", 350, 60f, 3.0f, 2.4f, 90),
     ).associateBy { it.id }
 
     fun towerConfig(type: TowerType, level: Int = 1): TowerConfig {
         val base = starterTowers.getValue(type)
         if (level <= 1) return base
+        if(type == TowerType.IMPIEDOSO) return when(level.coerceIn(1,4)){2->base.copy(damage=78f,fireIntervalSec=2.25f);3->base.copy(damage=98f,fireIntervalSec=2.1f);else->base.copy(damage=125f,fireIntervalSec=2f)}
         if (type == TowerType.CARCARA) return base.copy(rangeCells=when(level.coerceIn(1,4)){2->2.3f;3->2.8f;else->3.3f})
         if (type == TowerType.CAIPORA) return base.copy(rangeCells = when(level.coerceIn(1,4)){2->2.2f;3->2.6f;else->3.0f})
         if (type == TowerType.BOITATA) return base.copy(rangeCells = when(level.coerceIn(1,4)){2->2.3f;3->2.8f;else->3.3f})
@@ -125,7 +127,27 @@ data class GameConfig(
     fun towerConfig(tower: Tower): TowerConfig = if (tower.type == TowerType.WATCH && tower.legacyVigia)
         TowerConfig(TowerType.WATCH, "Vigia (legada)", 100, 14f, 3.50f, 0.60f, 100)
         else towerConfig(tower.type, tower.level)
-    fun towerUnlocked(type: TowerType, wave: Int): Boolean = true
+    fun towerUnlocked(type: TowerType, wave: Int): Boolean = type != TowerType.IMPIEDOSO || wave >= 30 || stageCount == 1
+    fun impiedosoArea(level:Int):Float = when(level.coerceIn(1,4)){1->1.2f;2->1.4f;3->1.6f;else->1.8f}
+    fun impiedosoBurn(level:Int):Int = when(level.coerceIn(1,4)){1->5;2->7;3->9;else->12}
+    fun energyShieldHp(wave:Int,index:Int,hp:Float,kind:EnemyKind):Float {
+        if(wave<36 || (index+wave)%4!=0 && !(wave>=50 && kind==EnemyKind.BOSS))return 0f
+        return hp*(0.75f+(wave-36)*.008f).coerceAtMost(1.25f)
+    }
+    fun shieldDamageMultiplier(type:TowerType):Float=when(type){
+        TowerType.IMPACT->1.65f;TowerType.IMPIEDOSO->1.8f;TowerType.BASIC->.4f;TowerType.WATCH->.35f;else->0f
+    }
+    fun damageThroughShield(enemy:ActiveEnemy,raw:Float,tower:Tower,wave:Int):ActiveEnemy{
+        var remaining=raw.coerceAtLeast(0f);var shield=enemy.shieldHp
+        if(shield>0f && remaining>0f){
+            val multiplier=shieldDamageMultiplier(tower.type)
+            if(multiplier<=0f)return enemy
+            val consumed=minOf(remaining,shield/multiplier)
+            shield=(shield-consumed*multiplier).coerceAtLeast(0f)
+            remaining-=consumed
+        }
+        return enemy.copy(shieldHp=shield,hp=enemy.hp-remaining*enemyDamageFactor(tower,enemy.kind,wave,enemy.armorWeakeningPercent))
+    }
     fun isArmored(enemy: EnemyKind, wave: Int): Boolean =
         wave >= 20 && (enemy == EnemyKind.ROBOT || enemy == EnemyKind.MECHA || enemy == EnemyKind.ARMORED)
     fun carcaraCritChance(level:Int):Int = 5+5*level.coerceIn(1,4)
@@ -144,16 +166,16 @@ data class GameConfig(
         if (!isArmored(enemy,wave)) return 1f
         val stage = campaignPosition(wave).stage
         if (stage < 3) return 1f
-        val earlyFactor = if (tower.type == TowerType.WATCH && !tower.legacyVigia) 0.85f else 0.60f
+        val earlyFactor = if(tower.type==TowerType.IMPIEDOSO) .90f else if (tower.type == TowerType.WATCH && !tower.legacyVigia) 0.85f else 0.60f
         // Wave 31+: visible layered machine plating. Starter weapons retain nonzero damage,
         // but late campaign needs future support/advanced armor-breaking defenses.
         val lateFactor = if (wave <= 30) 1f else Math.pow(0.72, (wave - 30).toDouble()).toFloat().coerceAtLeast(0.06f)
-        val factor = earlyFactor * lateFactor
+        val factor = earlyFactor * if(tower.type==TowerType.IMPIEDOSO) lateFactor.coerceAtLeast(.30f) else lateFactor
         // Reduce resistance, not damage directly. 50% weakening leaves half of resistance.
         return 1f - (1f-factor) * (1f-weakenPercent.coerceIn(0,55)/100f)
     }
 
-    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if(tower.type==TowerType.CARCARA) when(tower.level){1->90;2->150;3->220;else->null} else if(tower.type==TowerType.CAIPORA) when(tower.level){1->65;2->95;3->135;else->null} else if (tower.type == TowerType.BOITATA) when(tower.level){1->50;2->75;3->105;else->null} else if (tower.type == TowerType.WATCH) when(tower.level) {
+    fun nextLevelCost(tower: Tower): Int? = if (tower.legacyVigia) null else if(tower.type==TowerType.IMPIEDOSO) when(tower.level){1->150;2->240;3->350;else->null} else if(tower.type==TowerType.CARCARA) when(tower.level){1->90;2->150;3->220;else->null} else if(tower.type==TowerType.CAIPORA) when(tower.level){1->65;2->95;3->135;else->null} else if (tower.type == TowerType.BOITATA) when(tower.level){1->50;2->75;3->105;else->null} else if (tower.type == TowerType.WATCH) when(tower.level) {
         1 -> 45
         2 -> 75
         3 -> 110

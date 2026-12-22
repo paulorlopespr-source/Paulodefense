@@ -8,7 +8,7 @@ data class GridPos(
     val row: Int,
 )
 
-enum class TowerType { BASIC, IMPACT, WATCH, BOITATA, CAIPORA, CARCARA }
+enum class TowerType { BASIC, IMPACT, WATCH, BOITATA, CAIPORA, CARCARA, IMPIEDOSO }
 
 enum class TowerUpgrade {
     DAMAGE,
@@ -54,6 +54,7 @@ data class EnemySpec(
     val coreDamage: Int,
     val rewardCoins: Int,
     val kind: EnemyKind = EnemyKind.RAIDER,
+    val shieldHp: Float = 0f,
 )
 
 @Immutable
@@ -69,9 +70,13 @@ data class ActiveEnemy(
     val slowRemainingSec: Float = 0f,
     val supportSlowRemainingSec: Float = 0f,
     val armorWeakening: Map<Int, Float> = emptyMap(),
+    val shieldHp: Float = 0f,
+    val maxShieldHp: Float = 0f,
+    val burnEffects: Map<Int, Float> = emptyMap(),
     val hitFlashSec: Float = 0f,
     val kind: EnemyKind = EnemyKind.RAIDER,
 ) {
+    val burnDps: Int get() = burnEffects.filterValues{it>0f}.keys.maxOrNull()?:0
     val armorWeakeningPercent: Int get() = armorWeakening.filterValues { it > 0f }.keys.maxOrNull() ?: 0
     val isSlowed: Boolean get() = slowRemainingSec > 0f || supportSlowRemainingSec > 0f
 }
@@ -89,6 +94,9 @@ data class Projectile(
     val hit: Boolean = true,
     val critical: Boolean = false,
 )
+
+@Immutable
+data class BurnZone(val col:Float,val row:Float,val radius:Float,val damagePerSec:Int,val remainingSec:Float)
 
 @Immutable
 data class FloatingNotice(
@@ -174,6 +182,7 @@ data class GameState(
     val totalWaveEnemies: Int = 0,
     val activeEnemies: List<ActiveEnemy> = emptyList(),
     val projectiles: List<Projectile> = emptyList(),
+    val burnZones: List<BurnZone> = emptyList(),
     val notices: List<FloatingNotice> = emptyList(),
     val spawnTimerSec: Float = 0f,
     val paidEnemyIds: Set<String> = emptySet(),

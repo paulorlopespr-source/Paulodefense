@@ -238,6 +238,7 @@ class GameStorage(
                     put("hp", e.maxHp.toDouble())
                     put("speed", e.speedCellsPerSec.toDouble())
                     put("kind", e.kind.name)
+                    put("shieldHp",e.shieldHp.toDouble())
                     put("dmg", e.coreDamage)
                     put("reward", e.rewardCoins)
                 })
@@ -257,6 +258,7 @@ class GameStorage(
                         maxHp = e.getDouble("hp").toFloat(),
                         speedCellsPerSec = e.getDouble("speed").toFloat(),
                         kind = runCatching { EnemyKind.valueOf(e.optString("kind")) }.getOrDefault(EnemyKind.RAIDER),
+                        shieldHp=e.optDouble("shieldHp",0.0).toFloat(),
                         coreDamage = e.getInt("dmg"),
                         rewardCoins = e.getInt("reward"),
                     )
