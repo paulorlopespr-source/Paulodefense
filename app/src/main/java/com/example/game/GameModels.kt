@@ -33,6 +33,11 @@ data class Tower(
     val cooldownSec: Float = 0f,
     val firePulse: Float = 0f,
     val type: TowerType = TowerType.BASIC,
+    val level: Int = 1,
+    val lastLevelWave: Int = 0,
+    val purchaseCoins: Int? = null,
+    val levelCoinsSpent: Int = 0,
+    val shotsFired: Int = 0,
 )
 
 @Immutable
@@ -71,6 +76,8 @@ data class Projectile(
     val toRow: Float,
     val upgrade: TowerUpgrade?,
     val progress: Float = 0f,
+    val towerType: TowerType = TowerType.BASIC,
+    val hit: Boolean = true,
 )
 
 @Immutable
@@ -95,6 +102,7 @@ sealed interface UndoAction {
     data class PlaceBlock(val pos: GridPos) : UndoAction
     data class PlaceTower(val pos: GridPos, val costCoins: Int) : UndoAction
     data class UpgradeTower(val pos: GridPos, val upgrade: TowerUpgrade, val costCoins: Int) : UndoAction
+    data class LevelTower(val pos: GridPos, val costCoins: Int, val previousLevelWave: Int) : UndoAction
 }
 
 @Immutable

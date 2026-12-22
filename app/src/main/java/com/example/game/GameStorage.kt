@@ -123,6 +123,10 @@ class GameStorage(
                 put("c", t.pos.col)
                 put("r", t.pos.row)
                 put("upgrade", t.upgrade?.name)
+                put("level", t.level)
+                put("lastLevelWave", t.lastLevelWave)
+                t.purchaseCoins?.let { put("purchaseCoins", it) }
+                put("levelCoinsSpent", t.levelCoinsSpent)
             })
         }
     }
@@ -140,6 +144,10 @@ class GameStorage(
                     id = obj.getString("id"),
                     pos = GridPos(obj.getInt("c"), obj.getInt("r")),
                     upgrade = upgrade,
+                    level = obj.optInt("level", 1).coerceIn(1,4),
+                    lastLevelWave = obj.optInt("lastLevelWave", 0),
+                    purchaseCoins = if (obj.has("purchaseCoins")) obj.optInt("purchaseCoins").coerceAtLeast(0) else null,
+                    levelCoinsSpent = obj.optInt("levelCoinsSpent", 0).coerceAtLeast(0),
                     type = runCatching { TowerType.valueOf(obj.optString("type", TowerType.BASIC.name)) }
                         .getOrDefault(TowerType.BASIC),
                 )
@@ -176,6 +184,10 @@ class GameStorage(
                         put("r", action.pos.row)
                         put("cost", action.costCoins)
                     }
+                    is UndoAction.LevelTower -> {
+                        put("type", "LEVEL"); put("c", action.pos.col); put("r", action.pos.row)
+                        put("cost", action.costCoins); put("previousWave", action.previousLevelWave)
+                    }
                     is UndoAction.UpgradeTower -> {
                         put("type", "UPGRADE")
                         put("c", action.pos.col)
@@ -197,6 +209,7 @@ class GameStorage(
             when (obj.optString("type")) {
                 "BLOCK" -> out.add(UndoAction.PlaceBlock(pos))
                 "TOWER" -> out.add(UndoAction.PlaceTower(pos, obj.getInt("cost")))
+                "LEVEL" -> out.add(UndoAction.LevelTower(pos,obj.getInt("cost"),obj.optInt("previousWave",0)))
                 "UPGRADE" -> {
                     val up = runCatching { TowerUpgrade.valueOf(obj.getString("upgrade")) }.getOrNull()
                         ?: continue

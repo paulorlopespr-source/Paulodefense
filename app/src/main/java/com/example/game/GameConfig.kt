@@ -11,6 +11,7 @@ data class TowerConfig(
     val damage: Float,
     val rangeCells: Float,
     val fireIntervalSec: Float,
+    val accuracy: Int = 100,
 )
 
 data class UpgradeConfig(
@@ -85,12 +86,44 @@ data class GameConfig(
 ) {
     private val starterTowers = listOf(
         // Exact original combat stats; old saves without a type become Sentinela.
-        TowerConfig(TowerType.BASIC, "Sentinela", towerCostCoins, towerBaseDamage, towerRangeCells, towerFireIntervalSec),
-        TowerConfig(TowerType.IMPACT, "Impacto", 70, 20f, 2.65f, 0.90f),
+        TowerConfig(TowerType.BASIC, "Parabelo", towerCostCoins, towerBaseDamage, towerRangeCells, towerFireIntervalSec, 85),
+        TowerConfig(TowerType.IMPACT, "Papo Amarelo Solar", 70, 20f, 2.65f, 0.90f, 95),
         TowerConfig(TowerType.WATCH, "Vigia", 100, 14f, 3.50f, 0.60f),
     ).associateBy { it.id }
 
-    fun towerConfig(type: TowerType): TowerConfig = starterTowers.getValue(type)
+    fun towerConfig(type: TowerType, level: Int = 1): TowerConfig {
+        val base = starterTowers.getValue(type)
+        if (type == TowerType.WATCH || level <= 1) return base
+        if (type == TowerType.IMPACT) return when (level.coerceIn(1,4)) {
+            2 -> base.copy(damage = 26f, fireIntervalSec = 0.83f)
+            3 -> base.copy(damage = 33f, fireIntervalSec = 0.76f)
+            else -> base.copy(damage = 40f, fireIntervalSec = 0.70f)
+        }
+        return when (level.coerceIn(1, 4)) {
+            2 -> base.copy(damage = 15f, fireIntervalSec = 0.55f)
+            3 -> base.copy(damage = 18f, fireIntervalSec = 0.50f)
+            else -> base.copy(damage = 22f, fireIntervalSec = 0.45f)
+        }
+    }
+    fun towerConfig(tower: Tower): TowerConfig = towerConfig(tower.type, tower.level)
+    fun nextLevelCost(tower: Tower): Int? = if (tower.type == TowerType.WATCH) null else if (tower.type == TowerType.IMPACT) when (tower.level) {
+        1 -> 35
+        2 -> 60
+        3 -> 90
+        else -> null
+    } else when (tower.level) {
+        1 -> 25
+        2 -> 45
+        3 -> 70
+        else -> null
+    }
+    fun towerInvestment(tower: Tower): Int =
+        (tower.purchaseCoins ?: towerConfig(tower.type).costCoins) +
+            tower.levelCoinsSpent + (tower.upgrade?.let { upgradeConfig(it).costCoins } ?: 0)
+    // Evenly spaced deterministic hits; first shot hits, then exact specified percentage per 100 shots.
+    fun shotHits(shotIndex: Int, accuracy: Int): Boolean =
+        ((shotIndex + 1L) * accuracy + 99) / 100 > (shotIndex.toLong() * accuracy + 99) / 100
+
 
     val totalWaves: Int get() = waves.size
 

@@ -43,6 +43,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         mutateAndSave { GameEngine.upgradeTower(it, pos, upgrade, config) }
     }
 
+    fun onLevelTower(pos: GridPos) { mutateAndSave { GameEngine.levelTower(it, pos, config) } }
+
     fun onUndo() {
         mutateAndSave { GameEngine.undoLastAction(it, config) }
     }

@@ -164,6 +164,7 @@ object GameEngine {
             pos = pos,
             upgrade = null,
             type = type,
+            purchaseCoins = spec.costCoins,
         )
         return state.copy(
             coins = state.coins - spec.costCoins,
@@ -211,6 +212,18 @@ object GameEngine {
         )
     }
 
+    fun levelTower(state: GameState, pos: GridPos, config: GameConfig = GameConfig()): GameState {
+        if (state.phase != GamePhase.PLANNING) return state.copy(statusMessage = "Melhore entre as ondas.")
+        val tower = state.towers.firstOrNull { it.pos == pos } ?: return state
+        val cost = config.nextLevelCost(tower) ?: return state.copy(statusMessage = "Nível máximo ou torre sem níveis.")
+        if (tower.lastLevelWave == state.waveNumber) return state.copy(statusMessage = "Uma evolução por onda.")
+        if (state.coins < cost) return state.copy(statusMessage = "Moedas insuficientes ($cost necessárias).")
+        return state.copy(coins = state.coins - cost,
+            towers = state.towers.map { if (it.pos == pos) it.copy(level = it.level + 1, lastLevelWave = state.waveNumber, levelCoinsSpent = it.levelCoinsSpent + cost) else it },
+            undoStack = state.undoStack + UndoAction.LevelTower(pos, cost, tower.lastLevelWave),
+            selection = TileSelection.TowerSlot(pos), statusMessage = "${config.towerConfig(tower).label} nível ${tower.level + 1}!")
+    }
+
     fun undoLastAction(
         state: GameState,
         config: GameConfig = GameConfig(),
@@ -246,6 +259,15 @@ object GameEngine {
                     reinforcementChargeAvailable = updatedTowers.any { it.upgrade == TowerUpgrade.REINFORCEMENT },
                     statusMessage = "Compra desfeita (+${action.costCoins} moedas).",
                 )
+            }
+            is UndoAction.LevelTower -> {
+                val tower = state.towers.firstOrNull { it.pos == action.pos } ?: return state
+                if (tower.level <= 1) return state
+                state.copy(towers = state.towers.map { if (it.pos == action.pos) it.copy(
+                        level = it.level - 1, lastLevelWave = action.previousLevelWave,
+                        levelCoinsSpent = (it.levelCoinsSpent - action.costCoins).coerceAtLeast(0)
+                    ) else it }, coins = state.coins + action.costCoins, undoStack = remainingUndo,
+                    selection = TileSelection.TowerSlot(action.pos), statusMessage = "Evolução desfeita (+${action.costCoins} moedas).")
             }
             is UndoAction.UpgradeTower -> {
                 val updatedTowers = state.towers.map {
@@ -312,13 +334,13 @@ object GameEngine {
             blocksRemaining = state.blocksRemaining,
             coreHp = state.coreHp,
             placedBlocks = state.placedBlocks,
-            towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) },
+            towers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0) },
             enemyQueue = queue,
             bonusPaidWaves = state.bonusPaidWaves,
             undoStack = state.undoStack,
         )
 
-        val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) }
+        val resetTowers = state.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0) }
 
         return state.copy(
             phase = GamePhase.WAVE_RUNNING,
@@ -351,7 +373,7 @@ object GameEngine {
     ): GameState {
         val cp = state.checkpoint ?: return state
         val path = Pathfinder.findShortestPath(config.layoutForStage(state.layoutStage), cp.placedBlocks).orEmpty()
-        val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f) }
+        val restoredTowers = cp.towers.map { it.copy(cooldownSec = 0f, firePulse = 0f, shotsFired = 0) }
 
         return state.copy(
             phase = GamePhase.PLANNING,
@@ -402,8 +424,7 @@ object GameEngine {
         if (nextStage != previousStage) {
             val newLayout = config.layoutForStage(nextStage)
             val refund = state.towers.sumOf { tower ->
-                config.towerConfig(tower.type).costCoins +
-                    (tower.upgrade?.let { config.upgradeConfig(it).costCoins } ?: 0)
+                config.towerInvestment(tower)
             }
             // New village, old bank preserved. Purchased defenses are refunded once;
             // houses and their supports are discarded together, not stranded.
@@ -573,11 +594,12 @@ object GameEngine {
         // 3. Disparo automático das torres
         val updatedTowers = state.towers.map { tower ->
             var cooldown = (tower.cooldownSec - dt).coerceAtLeast(0f)
+            var shots = tower.shotsFired
             var angle = tower.aimAngleDeg
             var pulse = (tower.firePulse - dt * 5f).coerceAtLeast(0f)
 
             if (cooldown <= 0f && remainingAfterMove.isNotEmpty()) {
-                val stats = config.towerConfig(tower.type)
+                val stats = config.towerConfig(tower)
                 val targetIndex = findTargetIndex(tower, remainingAfterMove, path, stats.rangeCells)
                 if (targetIndex != null) {
                     val target = remainingAfterMove[targetIndex]
@@ -586,7 +608,8 @@ object GameEngine {
                         atan2((ty - tower.pos.row).toDouble(), (tx - tower.pos.col).toDouble())
                     ).toFloat()
 
-                    val damage = if (tower.upgrade == TowerUpgrade.DAMAGE) {
+                    val hit = config.shotHits(shots++,stats.accuracy)
+                    val damage = if (!hit) 0f else if (tower.upgrade == TowerUpgrade.DAMAGE) {
                         stats.damage * config.damageUpgradeMultiplier
                     } else {
                         stats.damage
@@ -594,7 +617,7 @@ object GameEngine {
 
                     val newHp = target.hp - damage
                     // Lentidão: renova duração sem acumular intensidade (sempre 1.0s em 75% vel.)
-                    val newSlow = if (tower.upgrade == TowerUpgrade.SLOW) {
+                    val newSlow = if (hit && tower.upgrade == TowerUpgrade.SLOW) {
                         config.slowDurationSec
                     } else {
                         target.slowRemainingSec
@@ -608,6 +631,7 @@ object GameEngine {
                             toCol = tx,
                             toRow = ty,
                             upgrade = tower.upgrade,
+                            towerType = tower.type, hit = hit,
                         )
                     )
 
@@ -633,7 +657,7 @@ object GameEngine {
                         remainingAfterMove[targetIndex] = target.copy(
                             hp = newHp,
                             slowRemainingSec = newSlow,
-                            hitFlashSec = 0.14f,
+                            hitFlashSec = if(hit) 0.14f else target.hitFlashSec,
                         )
                     }
 
@@ -646,6 +670,7 @@ object GameEngine {
                 aimAngleDeg = angle,
                 cooldownSec = cooldown,
                 firePulse = pulse,
+                shotsFired = shots,
             )
         }
 

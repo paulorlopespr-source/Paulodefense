@@ -126,6 +126,7 @@ internal fun FieldControls(
     onPlaceBlock: (GridPos) -> Unit,
     onBuildTower: (GridPos) -> Unit,
     onUpgrade: (GridPos, TowerUpgrade) -> Unit,
+    onLevel: (GridPos) -> Unit,
     onStart: () -> Unit,
     onUndo: () -> Unit,
     onRetry: () -> Unit,
@@ -151,6 +152,7 @@ internal fun FieldControls(
                         tool = tool, chosenTower = chosenTower, onBlock = {}, onSelectTower = {},
                         onUndo = {}, onRetry = {}, upgradesAt = null, onUpgrade = { _, _ -> }
                     )
+                    if (selectedTower != null && selectedTower.type != TowerType.WATCH) WeaponInfo(state, config, selectedTower, selectedTower.type, onLevel)
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -186,20 +188,23 @@ internal fun FieldControls(
                         buyPreview && state.coins < selectedSpec.costCoins ->
                             "Saldo insuficiente. ${selectedSpec.label} custa ${selectedSpec.costCoins}."
                         buyPreview -> "${selectedSpec.label}: ${selectedSpec.costCoins} moedas."
+                        selectedTower != null && selectedTower.type != TowerType.WATCH -> "${config.towerConfig(selectedTower).label} · nível ${selectedTower.level}/4"
                         selectedTower != null -> selectedTower.upgrade?.let { config.upgradeConfig(it).label }
                             ?.let { "Torre com $it. Os outros ramos estão bloqueados." }
                             ?: "Escolha uma melhoria para a torre."
                         engineStatus != null -> engineStatus
                         tool == PlacementTool.BLOCK -> "Teste uma casa marcada na rota. Confirme em Colocar."
                         tool == PlacementTool.TOWER -> when (chosenTower) {
-                            TowerType.BASIC -> "Sentinela: econômica. Toque num + ou numa casa."
-                            TowerType.IMPACT -> "Impacto: mais dano por tiro. Toque num + ou numa casa."
+                            TowerType.BASIC -> "Parabelo: econômica. Toque num + ou numa casa."
+                            TowerType.IMPACT -> "Papo Amarelo Solar: laser dourado. Toque num + ou numa casa."
                             TowerType.WATCH -> "Vigia: maior alcance. Toque num + ou numa casa."
                         }
                         else -> "Use Bloco para desviar ou escolha uma defesa."
                     }
                     FieldHint(label, Modifier.padding(start = 4.dp), maxLines = 1)
-                    if (selectedTower != null && selectedTower.upgrade == null) {
+                    if ((selectedTower != null && selectedTower.type != TowerType.WATCH) || (selectedTower == null && tool == PlacementTool.TOWER && chosenTower != TowerType.WATCH)) {
+                        WeaponInfo(state, config, selectedTower, selectedTower?.type ?: chosenTower, onLevel)
+                    } else if (selectedTower != null && selectedTower.upgrade == null) {
                         Row(Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             FieldUpgrades(state, config, selectedTower.pos, onUpgrade)
@@ -242,6 +247,29 @@ internal fun FieldControls(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WeaponInfo(state: GameState, config: GameConfig, tower: com.example.game.Tower?, type: TowerType, onLevel: (GridPos) -> Unit) {
+    val level = tower?.level ?: 1
+    val stats = config.towerConfig(type, level)
+    val effectiveDamage = if (tower?.upgrade == TowerUpgrade.DAMAGE) stats.damage * config.damageUpgradeMultiplier else stats.damage
+    val next = tower?.let { config.nextLevelCost(it) }
+    val nextStats = if (next != null) config.towerConfig(type, level + 1) else null
+    val interval = { n: Float -> "%.2f".format(java.util.Locale.ROOT,n).replace('.',',') }
+    Row(Modifier.fillMaxWidth().testTag("parabelo_stats"), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("${stats.label} N$level · Dano ${effectiveDamage.toInt()} · ${interval(stats.fireIntervalSec)}s (${interval(1f/stats.fireIntervalSec)}/s) · Alcance ${interval(stats.rangeCells)} · Precisão ${stats.accuracy}%",
+            modifier = Modifier.weight(1f), color = AmberLight, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (tower != null && next != null && nextStats != null) {
+            val locked = state.phase != GamePhase.PLANNING || tower.lastLevelWave == state.waveNumber
+            TextButton(onClick = { onLevel(tower.pos) }, enabled = !locked && state.coins >= next,
+                modifier = Modifier.testTag(if(type==TowerType.BASIC) "parabelo_level_button" else "solar_level_button"), contentPadding = PaddingValues(horizontal=4.dp)) {
+                Text(if (locked) "Próxima onda" else "N${level+1} · $next moedas · +${(nextStats.damage-stats.damage).toInt()} dano · ${interval(nextStats.fireIntervalSec)}s", maxLines=2)
+            }
+        } else if (tower != null && level == 4) Text("MÁX.", color = MintShield, style = MaterialTheme.typography.labelMedium)
+        else if (tower == null) Text("${stats.costCoins} moedas", color = AmberLight, style = MaterialTheme.typography.labelMedium)
     }
 }
 

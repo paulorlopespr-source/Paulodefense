@@ -110,8 +110,7 @@ fun OutcomeOverlay(
                             SummaryRow("Bônus da onda", "+${s.waveBonusEarned} moedas", AmberLight)
                             SummaryRow("Próximo turno", "+${s.blocksGrantedNext} bloco", CyanAccent)
                             if (position.isLastWave) {
-                                val refund = state.towers.sumOf { config.towerConfig(it.type).costCoins +
-                                    (it.upgrade?.let { u -> config.upgradeConfig(u).costCoins } ?: 0) }
+                                val refund = state.towers.sumOf { config.towerInvestment(it) }
                                 SummaryRow("Novo povoado", "+$refund moedas de reembolso", AmberLight)
                             }
                             if (s.reinforcementUsed) {

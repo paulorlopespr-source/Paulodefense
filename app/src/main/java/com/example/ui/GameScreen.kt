@@ -162,6 +162,7 @@ fun GameScreen(
                     onPlaceBlock = viewModel::onPlaceBlock,
                     onBuildTower = { viewModel.onBuildTower(it, chosenTower) },
                     onUpgrade = viewModel::onUpgradeTower,
+                    onLevel = viewModel::onLevelTower,
                     onStart = { resetTools(); viewModel.onStartWave() },
                     onUndo = { placementHint = null; viewModel.onUndo() },
                     onRetry = { resetTools(); viewModel.onRetryWave() },

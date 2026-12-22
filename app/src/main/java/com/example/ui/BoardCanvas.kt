@@ -285,7 +285,15 @@ internal fun BoardSection(
                 state.projectiles.forEach { proj ->
                     val x = (proj.fromCol + (proj.toCol - proj.fromCol) * proj.progress + 0.5f) * cellW
                     val y = (proj.fromRow + (proj.toRow - proj.fromRow) * proj.progress + 0.5f) * cellH
-                    val color = towerColor(proj.upgrade, isEmpty = false)
+                    if (proj.towerType == TowerType.IMPACT) {
+                        val from = Offset((proj.fromCol+0.5f)*cellW,(proj.fromRow+0.5f)*cellH)
+                        val to = Offset((proj.toCol+0.5f)*cellW,(proj.toRow+0.5f+if(proj.hit) 0f else 0.25f)*cellH)
+                        val glow = (1f-proj.progress).coerceIn(0f,1f)
+                        drawLine(Color(0xFFFFB326).copy(alpha=glow*0.65f),from,to,strokeWidth=7.dp.toPx(),cap=StrokeCap.Round)
+                        drawLine(Color(0xFFFFE5A2).copy(alpha=glow),from,to,strokeWidth=2.5.dp.toPx(),cap=StrokeCap.Round)
+                        return@forEach
+                    }
+                    val color = towerColor(proj.upgrade, isEmpty = false, type = proj.towerType)
                     drawCircle(
                         color = color,
                         radius = 4.dp.toPx(),
@@ -700,6 +708,15 @@ private fun DrawScope.drawTower(
         )
     }
 
+    if (tower.type == TowerType.BASIC) {
+        drawParabelo(center, cell, tower)
+        return
+    }
+    if (tower.type == TowerType.IMPACT) {
+        drawSolar(center, cell, tower)
+        return
+    }
+
     // Base escura
     drawCircle(
         color = Slate950,
@@ -756,6 +773,95 @@ private fun DrawScope.drawTower(
         radius = cell * 0.10f,
         center = center,
     )
+}
+
+/** Game-sized rendering based on the approved V2 fictional tower sheet. */
+private fun DrawScope.drawParabelo(center: Offset, cell: Float, tower: Tower) {
+    val level = tower.level.coerceIn(1,4)
+    val span = cell * 0.78f
+    fun p(x: Float, y: Float) = center + Offset(x * span,y * span)
+    fun rect(color: Color,x:Float,y:Float,w:Float,h:Float,r:Float=0.04f) =
+        drawRoundRect(color,p(x,y),Size(span*w,span*h),CornerRadius(span*r,span*r))
+    val dark = Color(0xFF302B2C)
+    val brass = Color(0xFFDB9C3D)
+    val cyan = Color(0xFF4DE5DE)
+    val amber = Color(0xFFFFB82E)
+    val trim = if (level >= 2) brass else Color(0xFF936442)
+    val shell = when(level) { 3 -> Color(0xFF308D89); 4 -> Color(0xFFC95735); else -> Color(0xFF484249) }
+    drawOval(Color(0xFF372921).copy(alpha=0.55f),p(-0.40f,0.16f),Size(span*0.84f,span*0.26f))
+    rect(Color(0xFF77513A),-0.29f,0.21f,0.62f,0.20f)
+    rect(Color(0xFFC19B66),-0.29f,0.18f,0.62f,0.17f)
+    if(level >= 3) rect(if(level==4) cyan else Color(0xFF2D847F),-0.22f,0.29f,0.47f,0.05f)
+    val wood = Path().apply {
+        moveTo(p(-0.13f,0.21f).x,p(-0.13f,0.21f).y)
+        lineTo(p(0.19f,0.21f).x,p(0.19f,0.21f).y)
+        lineTo(p(0.31f,-0.14f).x,p(0.31f,-0.14f).y)
+        lineTo(p(0.02f,-0.18f).x,p(0.02f,-0.18f).y)
+        close()
+    }
+    drawPath(wood,Color(0xFF713C28))
+    drawLine(Color(0xFFC88B4F),p(-0.08f,0.17f),p(0.13f,-0.10f),strokeWidth=span*0.035f)
+    val star = p(0.13f,0.08f)
+    repeat(4){ index ->
+        val angle = index * Math.PI/4
+        val off = Offset(kotlin.math.cos(angle).toFloat(),kotlin.math.sin(angle).toFloat())*span*0.075f
+        drawLine(Color(0xFFE4AC58),star-off,star+off,strokeWidth=span*0.016f)
+    }
+    rotate(tower.aimAngleDeg + 180f, center) {
+        rect(dark,-0.47f,-0.35f,0.79f,0.32f)
+        rect(Color(0xFF5E5553),-0.46f,-0.34f,0.42f,0.27f)
+        rect(trim,-0.05f,-0.36f,0.45f,0.36f)
+        rect(shell,-0.015f,-0.33f,0.38f,0.30f)
+        if(level >= 2) rect(if(level==3) Color(0xFFC97542) else brass,-0.25f,-0.34f,0.06f,0.29f)
+        drawOval(dark,p(-0.52f,-0.34f),Size(span*0.17f,span*0.29f))
+        drawOval(if(level==4) cyan else amber,p(-0.50f,-0.31f),Size(span*0.12f,span*0.23f))
+        if(level >= 2) repeat(if(level==2) 2 else 3) { index -> drawCircle(amber,span*0.041f,p(0.05f+index*0.10f,-0.17f)) }
+        drawCircle(cyan,span*0.03f,p(0.34f,-0.24f))
+        if(tower.firePulse>0f) drawCircle((if(level==4) cyan else amber).copy(alpha=tower.firePulse*0.45f),span*0.13f,p(-0.55f,-0.2f))
+    }
+}
+
+/** Distinct golden fictional solar emitter based on the approved art. */
+private fun DrawScope.drawSolar(center: Offset, cell: Float, tower: Tower) {
+    val level=tower.level.coerceIn(1,4)
+    val span=cell*0.80f
+    fun p(x:Float,y:Float)=center+Offset(x*span,y*span)
+    fun rect(c:Color,x:Float,y:Float,w:Float,h:Float,r:Float=0.04f)=
+        drawRoundRect(c,p(x,y),Size(w*span,h*span),CornerRadius(r*span))
+    val wood=Color(0xFF82432C)
+    val gold=Color(0xFFE3A337)
+    val teal=Color(0xFF258E8B)
+    val amber=Color(0xFFFFC638)
+    drawOval(Color(0xFF3A3026).copy(alpha=.55f),p(-.44f,.15f),Size(span*.88f,span*.32f))
+    rect(Color(0xFFA87C55),-.31f,.20f,.62f,.18f,.08f)
+    rect(Color(0xFF6D4731),-.12f,.00f,.24f,.23f)
+    if(level>=3)rect(if(level==4)Color(0xFF6DEAE5)else teal,-.22f,.29f,.44f,.06f)
+    rotate(tower.aimAngleDeg+180f,center) {
+        val stock=Path().apply{
+            moveTo(p(-.07f,-.16f).x,p(-.07f,-.16f).y);lineTo(p(.26f,-.16f).x,p(.26f,-.16f).y)
+            quadraticBezierTo(p(.52f,-.43f).x,p(.52f,-.43f).y,p(.53f,-.24f).x,p(.53f,-.24f).y)
+            quadraticBezierTo(p(.40f,-.08f).x,p(.40f,-.08f).y,p(.47f,.04f).x,p(.47f,.04f).y)
+            lineTo(p(-.07f,.04f).x,p(-.07f,.04f).y);close()
+        }
+        drawPath(stock,wood)
+        drawLine(Color(0xFFDE9C5B),p(.07f,-.12f),p(.39f,-.17f),strokeWidth=span*.035f)
+        rect(Color(0xFF71482A),-.49f,-.31f,.49f,.24f)
+        rect(amber,-.48f,-.28f,.47f,.17f)
+        rect(Color(0xFFFFE8A3),-.46f,-.26f,.37f,.035f)
+        rect(if(level>=3)teal else if(level==2)Color(0xFFB86939)else gold,-.12f,-.32f,.09f,.27f)
+        rect(gold,-.045f,-.36f,.31f,.36f,.07f)
+        rect(if(level==4)wood else Color(0xFFE4AE51),-.01f,-.32f,.24f,.25f,.05f)
+        val sun=p(.11f,-.20f)
+        drawCircle(amber,span*.055f,sun)
+        repeat(if(level>=2)8 else 6){ i -> val a=i*2*Math.PI/(if(level>=2)8 else 6)
+            val v=Offset(kotlin.math.cos(a).toFloat(),kotlin.math.sin(a).toFloat())
+            drawLine(Color(0xFFFFE1A2),sun+v*span*.07f,sun+v*span*.115f,strokeWidth=span*.018f)
+        }
+        if(level>=3)drawCircle(teal,span*.035f,p(.21f,-.10f))
+        drawOval(Color(0xFF8F5523),p(-.53f,-.32f),Size(span*.14f,span*.25f))
+        drawOval(amber,p(-.51f,-.29f),Size(span*.10f,span*.19f))
+        if(tower.firePulse>0f)drawCircle(amber.copy(alpha=tower.firePulse*.5f),span*.13f,p(-.53f,-.20f))
+    }
 }
 
 private fun cellCenter(pos: GridPos, cellW: Float, cellH: Float): Offset =
