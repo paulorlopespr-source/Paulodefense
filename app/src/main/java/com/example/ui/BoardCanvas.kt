@@ -104,6 +104,7 @@ internal fun BoardSection(
     val currentOnTileTapped by rememberUpdatedState(onTileTapped)
     val textMeasurer = rememberTextMeasurer()
     val raiderAtlas = ImageBitmap.imageResource(R.drawable.saqueadores_atlas)
+    val towerAtlas = ImageBitmap.imageResource(R.drawable.arsenal_atlas)
     var hoveredTile by remember { mutableStateOf<GridPos?>(null) }
     val hoverBlockPreview = remember(hoveredTile, state.placedBlocks, state.activePath, state.phase, placementTool, config) {
         val pos = hoveredTile
@@ -356,7 +357,7 @@ internal fun BoardSection(
                 // 8. Torres construídas
                 state.towers.forEach { tower ->
                     val isSelected = selection is TileSelection.TowerSlot && selection.pos == tower.pos
-                    drawTower(tower, isSelected, cellW, cellH)
+                    drawTower(tower, isSelected, cellW, cellH, towerAtlas, tower.pos in state.placedBlocks)
                 }
 
                 // 9. Inimigos seguindo exatamente state.activePath
@@ -567,45 +568,23 @@ private fun DrawScope.drawGridCells(
             val isTowerSlot = pos in config.towerSlots
 
             if (isTowerSlot) {
-                val pad = 4.dp.toPx()
+                val center = Offset(left+cellW/2f,top+cellH/2f)
                 val isSelected = pos == selectedSlot
                 val isTarget = placementTool == PlacementTool.TOWER &&
                     state.phase == GamePhase.PLANNING && state.towers.none { it.pos == pos }
-                drawRoundRect(
-                    color = if (isSelected) Color(0xFF1E3A5F) else Color(0xFF142038),
-                    topLeft = Offset(left + pad, top + pad),
-                    size = Size(cellW - pad * 2, cellH - pad * 2),
-                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
-                )
-                drawRoundRect(
-                    color = if (isSelected || isTarget) CyanAccent else Slate600,
-                    topLeft = Offset(left + pad, top + pad),
-                    size = Size(cellW - pad * 2, cellH - pad * 2),
-                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
-                    style = Stroke(
-                        width = if (isSelected) 2.dp.toPx() else 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)),
-                    ),
-                )
-                // Sinal '+' no espaço vazio de torre
-                if (state.towers.none { it.pos == pos }) {
-                    val cx = left + cellW / 2f
-                    val cy = top + cellH / 2f
-                    val arm = minOf(cellW, cellH) * 0.14f
-                    drawLine(
-                        color = Slate400.copy(alpha = 0.7f),
-                        start = Offset(cx - arm, cy),
-                        end = Offset(cx + arm, cy),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    drawLine(
-                        color = Slate400.copy(alpha = 0.7f),
-                        start = Offset(cx, cy - arm),
-                        end = Offset(cx, cy + arm),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
+                val span = minOf(cellW, cellH)
+                val marker = span * if (isSelected || isTarget) .48f else .32f
+                val empty = state.towers.none { it.pos == pos }
+                if (empty) {
+                    val posCorner = center - Offset(marker/2,marker/2)
+                    drawRoundRect(Color(0xFF7B6347).copy(alpha=if(isTarget) .82f else .36f),posCorner,
+                        Size(marker,marker),CornerRadius(marker*.16f))
+                    drawRoundRect(if(isTarget||isSelected) CyanAccent else Color(0xFFBD9766),posCorner,
+                        Size(marker,marker),CornerRadius(marker*.16f),style=Stroke(width=if(isSelected)2.dp.toPx() else 1.dp.toPx()))
+                    val arm = marker*.23f
+                    val color = if(isTarget||isSelected) CyanAccent else Color(0xFFEFD5A4)
+                    drawLine(color,center-Offset(arm,0f),center+Offset(arm,0f),strokeWidth=2.dp.toPx(),cap=StrokeCap.Round)
+                    drawLine(color,center-Offset(0f,arm),center+Offset(0f,arm),strokeWidth=2.dp.toPx(),cap=StrokeCap.Round)
                 }
             } else {
                 // Alternância sutil para legibilidade espacial
@@ -852,6 +831,8 @@ internal fun DrawScope.drawTower(
     isSelected: Boolean,
     cellW: Float,
     cellH: Float,
+    atlas: ImageBitmap? = null,
+    onRoof: Boolean = false,
 ) {
     val center = cellCenter(tower.pos, cellW, cellH)
     val cell = minOf(cellW, cellH)
@@ -867,6 +848,21 @@ internal fun DrawScope.drawTower(
         )
     }
 
+    if(atlas != null && !tower.legacyVigia) {
+        val spriteSize = (cell * if(onRoof) .70f else .94f).toInt().coerceAtLeast(1)
+        val onRoofOffset = if(onRoof) cell * if(tower.pos.row==0) .12f else .55f else 0f
+        val topLeft = IntOffset((center.x-spriteSize/2f).toInt(),(center.y-spriteSize/2f-onRoofOffset).toInt())
+        val tile = 160
+        // Fixed cradle direction matches the approved reference. Shot effects continue to follow
+        // the engine's actual projectile data independently of this decorative sprite.
+        drawImage(atlas,srcOffset=IntOffset((tower.level.coerceIn(1,4)-1)*tile,tower.type.ordinal*tile),
+            srcSize=IntSize(tile,tile),dstOffset=topLeft,dstSize=IntSize(spriteSize,spriteSize))
+        if (tower.firePulse > 0f) {
+            drawCircle(accent.copy(alpha=tower.firePulse.coerceIn(0f,1f)*.32f),cell*.36f,
+                center-Offset(0f,onRoofOffset),style=Stroke(2.dp.toPx()))
+        }
+        return
+    }
     if (tower.type == TowerType.BASIC) {
         drawParabelo(center, cell, tower)
         return

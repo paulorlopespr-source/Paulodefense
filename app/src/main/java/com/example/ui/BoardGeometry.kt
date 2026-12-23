@@ -13,7 +13,7 @@ internal fun fitBoard(stageWidth: Float, stageHeight: Float, columns: Int, rows:
     val rawWidth = stageWidth / columns
     val rawHeight = stageHeight / rows
     val cellHeight = minOf(rawHeight, rawWidth * 1.22f)
-    val cellWidth = minOf(rawWidth, cellHeight * 1.9f)
+    val cellWidth = minOf(rawWidth, cellHeight * 2.4f)
     return BoardFootprint(cellWidth * columns, cellHeight * rows)
 }
 

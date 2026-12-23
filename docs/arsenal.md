@@ -17,3 +17,9 @@ A lentidão, a redução de blindagem, a queima e as marcas de mesmo tipo não a
 **Progressão.** Blindagem física começa na onda global 20; escudo energético começa na fase 5 (onda global 36) e absorve antes da vida. Solar e Impiedoso drenam escudos mais rapidamente que ataques comuns; Impiedoso conserva mais impacto contra a blindagem pesada tardia. Caipora atua apenas na resistência física. Os blocos resetam por fase (2 iniciais, +1 após ondas pares que não sejam a final). A primeira temporada tem 95 ondas. Ainda faltam duas tecnologias de ataque avançadas a definir; a dificuldade posterior permanece em homologação.
 
 **Referências visuais aprovadas:** Parabelo-Niveis-1-a-4-V2.png; Papo-Amarelo-Solar-Niveis-1-a-4.png; Costureira-Niveis-1-a-4-V2.png; Boitata-Niveis-1-a-4.png; Caipora-Niveis-1-a-4.png; Carcara-Niveis-1-a-4.png; Impiedoso-Niveis-1-a-4.png.
+
+## Arte do tabuleiro
+
+As sete defesas usam as ilustrações aprovadas em uma textura transparente WebP sem perda, com 28 células de 160×160 pixels (quatro níveis por torre). A mesma arte aparece nos cartões do arsenal e no tabuleiro; torres sobre casas são desenhadas sobre o telhado. Os efeitos de ataque, alcance, moedas e regras permanecem separados do desenho. O atlas foi recortado sem alterar as proporções e conferido sobre a cor da arena.
+
+A interface usa toda a área disponível na horizontal, com faixa de ferramentas abaixo da arena em qualquer tamanho. Nos telefones compactos os cartões são distribuídos em duas linhas; em tablet e telas maiores ficam juntos e ganham ícones maiores. Mouse e teclado são opcionais. Não há escala de densidade forçada nem painel lateral ocupando espaço do campo.

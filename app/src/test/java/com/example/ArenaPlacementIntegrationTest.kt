@@ -68,4 +68,15 @@ class ArenaPlacementIntegrationTest {
         assertEquals(start.coins - config.towerCostCoins, placed.coins)
         assertFalse(placed.towers.isEmpty())
     }
+    @Test fun paisagemTabletPcTvUsaLarguraSemCortarCasas() {
+        // Remaining actual canvas after reserved header/footer; not a desktop sidebar.
+        listOf(800f to 285f, 960f to 350f, 1280f to 530f, 1920f to 850f, 2560f to 850f).forEach { (w,h) ->
+            val board=fitBoard(w,h,config.cols,config.rows)
+            assertTrue(board.width >= w*.95f)
+            assertTrue(board.height<=h)
+            for (col in 0 until config.cols) for (row in 0 until config.rows)
+                assertEquals(GridPos(col,row), boardTileAt(board.width*(col+.5f)/config.cols,
+                    board.height*(row+.5f)/config.rows,board.width,board.height,config.cols,config.rows))
+        }
+    }
 }

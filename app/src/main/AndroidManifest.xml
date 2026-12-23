@@ -32,8 +32,8 @@
                 android:defaultWidth="1280dp"
                 android:defaultHeight="720dp"
                 android:gravity="center"
-                android:minWidth="960dp"
-                android:minHeight="540dp" />
+                android:minWidth="480dp"
+                android:minHeight="270dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

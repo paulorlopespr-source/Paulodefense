@@ -46,6 +46,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import com.example.R
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
@@ -137,6 +140,7 @@ internal fun FieldControls(
     onUndo: () -> Unit,
     onRetry: () -> Unit,
     onSpeed: () -> Unit,
+    largeControls: Boolean = false,
 ) {
     val preview = (state.selection as? TileSelection.BlockPreview)?.preview
     val slot = (state.selection as? TileSelection.TowerSlot)?.pos
@@ -146,7 +150,7 @@ internal fun FieldControls(
     val buyPreview = tool == PlacementTool.TOWER && slot != null && selectedTower == null
     Surface(color = Color(0xFF493126), shape = MaterialTheme.shapes.medium) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val oneLine = maxWidth >= 1150.dp
+            val oneLine = maxWidth >= 1550.dp
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp)
                     .testTag("field_tool_strip"),
@@ -157,7 +161,7 @@ internal fun FieldControls(
                     ArsenalStrip(
                         modifier = Modifier.fillMaxWidth(), state = state, config = config,
                         tool = tool, chosenTower = chosenTower, onBlock = {}, onSelectTower = {},
-                        onUndo = {}, onRetry = {}, upgradesAt = null, onUpgrade = { _, _ -> }
+                        onUndo = {}, onRetry = {}, upgradesAt = null, onUpgrade = { _, _ -> }, largeControls = largeControls
                     )
                     if (selectedTower != null) WeaponInfo(state, config, selectedTower, selectedTower.type, onLevel)
                     Row(
@@ -213,15 +217,6 @@ internal fun FieldControls(
                         }
                         else -> if (state.waveNumber > 30) "Blindagem crescente: arsenal avançado ainda em desenvolvimento." else if (state.waveNumber >= 20) "Robôs blindados resistem aos ataques comuns. Costureira: ataques rápidos." else "Use Bloco para desviar ou escolha uma defesa."
                     }
-                    FieldHint(label + if (tool == PlacementTool.BLOCK && !label.contains("Blocos:")) " · ${config.nextBlockLabel(state.waveNumber)}" else "", Modifier.padding(start = 4.dp), maxLines = 1)
-                    if ((selectedTower != null && !selectedTower.legacyVigia) || (selectedTower == null && tool == PlacementTool.TOWER)) {
-                        WeaponInfo(state, config, selectedTower, selectedTower?.type ?: chosenTower, onLevel)
-                    } else if (selectedTower != null && selectedTower.upgrade == null) {
-                        Row(Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            FieldUpgrades(state, config, selectedTower.pos, onUpgrade)
-                        }
-                    }
                     val mainAction: @Composable () -> Unit = {
                         when {
                             placePreview && preview != null && state.blocksRemaining > 0 ->
@@ -233,6 +228,21 @@ internal fun FieldControls(
                                     onBuildTower(slot)
                                 }
                             else -> FieldButton("Iniciar onda", "start_wave_button", AmberPath, true, onStart)
+                        }
+                    }
+                    if (!oneLine) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    FieldHint(label + if (tool == PlacementTool.BLOCK && !label.contains("Blocos:")) " · ${config.nextBlockLabel(state.waveNumber)}" else "", Modifier.weight(1f).padding(start = 4.dp), maxLines = 1)
+                        mainAction()
+                        SpeedButton(state.isFastSpeed, onSpeed)
+                    } else {
+                    FieldHint(label + if (tool == PlacementTool.BLOCK && !label.contains("Blocos:")) " · ${config.nextBlockLabel(state.waveNumber)}" else "", Modifier.padding(start = 4.dp), maxLines = 1)
+                    }
+                    if ((selectedTower != null && !selectedTower.legacyVigia) || (selectedTower == null && tool == PlacementTool.TOWER)) {
+                        WeaponInfo(state, config, selectedTower, selectedTower?.type ?: chosenTower, onLevel)
+                    } else if (selectedTower != null && selectedTower.upgrade == null) {
+                        Row(Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            FieldUpgrades(state, config, selectedTower.pos, onUpgrade)
                         }
                     }
                     Row(
@@ -252,10 +262,11 @@ internal fun FieldControls(
                             onRetry = onRetry,
                             upgradesAt = null,
                             onUpgrade = onUpgrade,
+                            largeControls = largeControls,
                         )
                         if (oneLine) { mainAction(); SpeedButton(state.isFastSpeed, onSpeed) }
                     }
-                    if (!oneLine) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { mainAction(); SpeedButton(state.isFastSpeed, onSpeed) }
+
                 }
             }
         }
@@ -348,13 +359,15 @@ private fun ArsenalStrip(
     onRetry: () -> Unit,
     upgradesAt: GridPos?,
     onUpgrade: (GridPos, TowerUpgrade) -> Unit,
+    largeControls: Boolean = false,
 ) {
+    val towerAtlas = ImageBitmap.imageResource(R.drawable.arsenal_atlas)
     val editable = state.phase == GamePhase.PLANNING
     val blockTile: @Composable RowScope.() -> Unit = {
         ArsenalTile(modifier=Modifier.weight(1f),name="Bloco",detail="${state.blocksRemaining} disp.",
             icon=Icons.Rounded.GridView,selected=tool==PlacementTool.BLOCK,
             enabled=editable && (state.blocksRemaining>0||tool==PlacementTool.BLOCK),
-            tag="tool_block",onClick=onBlock)
+            tag="tool_block",onClick=onBlock,largeControls=largeControls)
     }
     val towerTile: @Composable RowScope.(TowerType) -> Unit = { type ->
         val spec=config.towerConfig(type)
@@ -366,7 +379,7 @@ private fun ArsenalStrip(
         ArsenalTile(modifier=Modifier.weight(1f),name=if (type==TowerType.IMPACT) "Papo Solar" else spec.label,detail=if(config.towerUnlocked(type,state.waveNumber)) "${spec.costCoins} moedas" else "Onda 30",icon=icon,
             selected=tool==PlacementTool.TOWER&&chosenTower==type,
             enabled=editable&&config.towerUnlocked(type,state.waveNumber)&&(state.coins>=spec.costCoins||(tool==PlacementTool.TOWER&&chosenTower==type)),
-            tag="tool_tower_${type.name.lowercase()}",onClick={onSelectTower(type)},towerType=type)
+            tag="tool_tower_${type.name.lowercase()}",onClick={onSelectTower(type)},towerType=type,towerAtlas=towerAtlas,largeControls=largeControls)
     }
     val history: @Composable RowScope.() -> Unit = {
         IconButton(onClick=onUndo,enabled=editable&&state.canUndo,modifier=Modifier.testTag("undo_button")){
@@ -406,19 +419,21 @@ private fun ArsenalTile(
     tag: String,
     onClick: () -> Unit,
     towerType: TowerType? = null,
+    towerAtlas: ImageBitmap? = null,
+    largeControls: Boolean = false,
 ) {
     FilterChip(
         selected = selected,
         enabled = enabled,
         onClick = onClick,
-        modifier = modifier.heightIn(min = 45.dp).testTag(tag),
+        modifier = modifier.heightIn(min = if(largeControls) 74.dp else 49.dp).testTag(tag),
         label = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if(towerType != null) {
-                    Canvas(Modifier.size(23.dp)) { drawTower(com.example.game.Tower("icon",GridPos(0,0),type=towerType),false,size.width,size.height) }
+                    Canvas(Modifier.size(if(largeControls) 40.dp else 25.dp)) { drawTower(com.example.game.Tower("icon",GridPos(0,0),type=towerType),false,size.width,size.height,towerAtlas) }
                 } else Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(detail, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, style = if(largeControls) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = if(largeControls) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
     )
