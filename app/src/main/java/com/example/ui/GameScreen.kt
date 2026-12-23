@@ -1,7 +1,15 @@
 package com.example.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.GamePhase
 import com.example.game.GameViewModel
+import com.example.game.TileSelection
 import com.example.game.TowerType
 
 @Composable
@@ -91,6 +101,43 @@ fun GameScreen(
         }
     }
 
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(storyScene, showRestartDialog) {
+        if (storyScene == null && !showRestartDialog) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    val selectBlockTool: () -> Unit = {
+        viewModel.onClearSelection()
+        placementHint = null
+        placementTool = if (placementTool == PlacementTool.BLOCK) PlacementTool.NONE else PlacementTool.BLOCK
+    }
+    val selectTowerTool: (TowerType) -> Unit = { selected ->
+        viewModel.onClearSelection()
+        placementHint = null
+        val alreadySelected = placementTool == PlacementTool.TOWER && chosenTower == selected
+        chosenTower = selected
+        placementTool = if (alreadySelected) PlacementTool.NONE else PlacementTool.TOWER
+    }
+    val performPrimaryAction: () -> Unit = {
+        val preview = (state.selection as? TileSelection.BlockPreview)?.preview
+        val slot = (state.selection as? TileSelection.TowerSlot)?.pos
+        val selectedTower = state.towers.firstOrNull { it.pos == slot }
+        val selectedSpec = config.towerConfig(chosenTower)
+        when {
+            state.phase != GamePhase.PLANNING -> Unit
+            placementTool == PlacementTool.BLOCK && preview != null && preview.isValid && state.blocksRemaining > 0 ->
+                viewModel.onPlaceBlock(preview.pos)
+            placementTool == PlacementTool.TOWER && slot != null && selectedTower == null && state.coins >= selectedSpec.costCoins ->
+                viewModel.onBuildTower(slot, chosenTower)
+            else -> {
+                resetTools()
+                viewModel.onStartWave()
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -98,7 +145,80 @@ fun GameScreen(
                 Brush.horizontalGradient(
                     listOf(Color(0xFF463D2B), Color(0xFF29291F), Color(0xFF1E2424))
                 )
-            ),
+            )
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (showRestartDialog) {
+                    if (event.key == Key.Escape) {
+                        showRestartDialog = false
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
+                if (storyScene != null) {
+                    if (event.key == Key.Escape) {
+                        closeStory()
+                        return@onPreviewKeyEvent true
+                    }
+                    return@onPreviewKeyEvent false
+                }
+                val types = TowerType.entries
+                val towerKeyIndex = when (event.key) {
+                    Key.One -> 0
+                    Key.Two -> 1
+                    Key.Three -> 2
+                    Key.Four -> 3
+                    Key.Five -> 4
+                    Key.Six -> 5
+                    Key.Seven -> 6
+                    else -> -1
+                }
+                when {
+                    event.key == Key.F -> {
+                        viewModel.onToggleSpeed()
+                        true
+                    }
+                    event.key == Key.Escape -> {
+                        viewModel.onClearSelection()
+                        resetTools()
+                        true
+                    }
+                    event.key == Key.R && (state.phase == GamePhase.WAVE_RUNNING || state.checkpoint?.waveNumber == state.waveNumber) -> {
+                        resetTools()
+                        viewModel.onRetryWave()
+                        true
+                    }
+                    state.phase == GamePhase.PLANNING && event.key == Key.B -> {
+                        if (state.blocksRemaining > 0 || placementTool == PlacementTool.BLOCK) selectBlockTool()
+                        true
+                    }
+                    state.phase == GamePhase.PLANNING && towerKeyIndex in types.indices -> {
+                        val t = types[towerKeyIndex]
+                        val spec = config.towerConfig(t)
+                        val alreadySelected = placementTool == PlacementTool.TOWER && chosenTower == t
+                        if (config.towerUnlocked(t, state.waveNumber) && (state.coins >= spec.costCoins || alreadySelected)) {
+                            selectTowerTool(t)
+                        }
+                        true
+                    }
+                    state.phase == GamePhase.PLANNING && event.key == Key.Z && state.canUndo -> {
+                        placementHint = null
+                        viewModel.onUndo()
+                        true
+                    }
+                    state.phase == GamePhase.PLANNING && event.key == Key.C -> {
+                        storyScene = 0
+                        true
+                    }
+                    state.phase == GamePhase.PLANNING && (event.key == Key.Spacebar || event.key == Key.Enter || event.key == Key.NumPadEnter) -> {
+                        performPrimaryAction()
+                        true
+                    }
+                    else -> false
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         BoxWithConstraints(
@@ -107,6 +227,8 @@ fun GameScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .testTag("gameplay_full_stage"),
         ) {
+            val isPcLayout = maxWidth >= 900.dp && maxWidth > maxHeight
+            val sidePanelWidth = if (maxWidth >= 1200.dp) 344.dp else 306.dp
             val handleTileTap: (com.example.game.GridPos) -> Unit = { tile ->
                 val target = fieldTap(
                     phase = state.phase,
@@ -122,7 +244,11 @@ fun GameScreen(
                     FieldTap.CHOOSE_TOOL, FieldTap.WRONG_TILE -> {
                         viewModel.onClearSelection()
                         placementHint = when (placementTool) {
-                            PlacementTool.NONE -> "Escolha Bloco ou uma defesa na faixa abaixo."
+                            PlacementTool.NONE -> if (isPcLayout) {
+                                "Escolha Bloco ou uma defesa no painel ao lado."
+                            } else {
+                                "Escolha Bloco ou uma defesa na faixa abaixo."
+                            }
                             PlacementTool.BLOCK -> "Essa base é reservada às torres. Escolha outra casa."
                             PlacementTool.TOWER -> "Escolha uma base com + ou uma casa."
                         }
@@ -131,59 +257,106 @@ fun GameScreen(
                 }
             }
 
+            if (isPcLayout) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PcTopBar(
+                        state = state,
+                        config = config,
+                        onSpeed = viewModel::onToggleSpeed,
+                        onOpenStory = { storyScene = 0 },
+                        onRestart = { showRestartDialog = true },
+                    )
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BoardSection(
+                            state = state,
+                            config = config,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            placementTool = placementTool,
+                            chosenTower = chosenTower,
+                            onTileTapped = handleTileTap,
+                        )
+                        PcSidePanel(
+                            width = sidePanelWidth,
+                            state = state,
+                            config = config,
+                            tool = placementTool,
+                            chosenTower = chosenTower,
+                            hint = placementHint,
+                            onTool = { selected ->
+                                if (selected == PlacementTool.BLOCK) selectBlockTool() else {
+                                    viewModel.onClearSelection()
+                                    placementHint = null
+                                    placementTool = if (placementTool == selected) PlacementTool.NONE else selected
+                                }
+                            },
+                            onSelectTower = selectTowerTool,
+                            onPlaceBlock = viewModel::onPlaceBlock,
+                            onBuildTower = { viewModel.onBuildTower(it, chosenTower) },
+                            onUpgrade = viewModel::onUpgradeTower,
+                            onLevel = viewModel::onLevelTower,
+                            onStart = { resetTools(); viewModel.onStartWave() },
+                            onUndo = { placementHint = null; viewModel.onUndo() },
+                            onRetry = { resetTools(); viewModel.onRetryWave() },
+                        )
+                    }
+                }
+            } else {
+                val statusBar: @Composable () -> Unit = {
+                    FieldHud(
+                        state = state,
+                        config = config,
+                        onOpenStory = { storyScene = 0 },
+                        onRestart = { showRestartDialog = true },
+                    )
+                }
+                val toolsBar: @Composable () -> Unit = {
+                    FieldControls(
+                        state = state,
+                        config = config,
+                        tool = placementTool,
+                        chosenTower = chosenTower,
+                        hint = placementHint,
+                        onTool = { selected ->
+                            viewModel.onClearSelection()
+                            placementHint = null
+                            placementTool = if (placementTool == selected) PlacementTool.NONE else selected
+                        },
+                        onSelectTower = selectTowerTool,
+                        onPlaceBlock = viewModel::onPlaceBlock,
+                        onBuildTower = { viewModel.onBuildTower(it, chosenTower) },
+                        onUpgrade = viewModel::onUpgradeTower,
+                        onLevel = viewModel::onLevelTower,
+                        onStart = { resetTools(); viewModel.onStartWave() },
+                        onUndo = { placementHint = null; viewModel.onUndo() },
+                        onRetry = { resetTools(); viewModel.onRetryWave() },
+                        onSpeed = viewModel::onToggleSpeed,
+                    )
+                }
 
-            val statusBar: @Composable () -> Unit = {
-                FieldHud(
-                    state = state,
-                    config = config,
-                    onOpenStory = { storyScene = 0 },
-                    onRestart = { showRestartDialog = true },
-                )
-            }
-            val toolsBar: @Composable () -> Unit = {
-                FieldControls(
-                    state = state,
-                    config = config,
-                    tool = placementTool,
-                    chosenTower = chosenTower,
-                    hint = placementHint,
-                    onTool = { selected ->
-                        viewModel.onClearSelection()
-                        placementHint = null
-                        placementTool = if (placementTool == selected) PlacementTool.NONE else selected
-                    },
-                    onSelectTower = { selected ->
-                        viewModel.onClearSelection()
-                        placementHint = null
-                        val alreadySelected = placementTool == PlacementTool.TOWER && chosenTower == selected
-                        chosenTower = selected
-                        placementTool = if (alreadySelected) PlacementTool.NONE else PlacementTool.TOWER
-                    },
-                    onPlaceBlock = viewModel::onPlaceBlock,
-                    onBuildTower = { viewModel.onBuildTower(it, chosenTower) },
-                    onUpgrade = viewModel::onUpgradeTower,
-                    onLevel = viewModel::onLevelTower,
-                    onStart = { resetTools(); viewModel.onStartWave() },
-                    onUndo = { placementHint = null; viewModel.onUndo() },
-                    onRetry = { resetTools(); viewModel.onRetryWave() },
-                    onSpeed = viewModel::onToggleSpeed,
-                )
-            }
-
-            Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Box(Modifier.fillMaxWidth()) { statusBar() }
-                BoardSection(
-                    state = state,
-                    config = config,
-                    modifier = Modifier.weight(1f),
-                    placementTool = placementTool,
-                    chosenTower = chosenTower,
-                    onTileTapped = handleTileTap,
-                )
-                Box(Modifier.fillMaxWidth().testTag("gameplay_bottom_hud")) { toolsBar() }
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth()) { statusBar() }
+                    BoardSection(
+                        state = state,
+                        config = config,
+                        modifier = Modifier.weight(1f),
+                        placementTool = placementTool,
+                        chosenTower = chosenTower,
+                        onTileTapped = handleTileTap,
+                    )
+                    Box(Modifier.fillMaxWidth().testTag("gameplay_bottom_hud")) { toolsBar() }
+                }
             }
         }
 

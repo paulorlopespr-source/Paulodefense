@@ -75,7 +75,7 @@ fun OutcomeOverlay(
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 480.dp)
+                .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .testTag("outcome_overlay"),
             color = Slate850,

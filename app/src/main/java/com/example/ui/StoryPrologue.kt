@@ -102,15 +102,18 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val isDesktop = maxWidth >= 1024.dp && maxHeight >= 560.dp
             val isTablet = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxHeight >= 800.dp)
             val wide = shouldSplitStory(maxWidth.value, maxHeight.value)
             val short = maxHeight < 360.dp
             val margin = when {
+                isDesktop -> 32.dp
                 isTablet -> 28.dp
                 short -> 10.dp
                 else -> 16.dp
             }
             val gap = when {
+                isDesktop -> 20.dp
                 isTablet -> 18.dp
                 short -> 8.dp
                 else -> 12.dp
@@ -118,9 +121,14 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
             val frame = MaterialTheme.shapes.large
             val card = Modifier
                 .padding(horizontal = margin, vertical = margin)
-                .widthIn(max = if (isTablet) 1040.dp else 920.dp)
+                .widthIn(max = when {
+                    isDesktop -> 1120.dp
+                    isTablet -> 1040.dp
+                    else -> 920.dp
+                })
                 .fillMaxWidth()
                 .heightIn(max = when {
+                    wide && isDesktop -> 660.dp
                     wide && isTablet -> 620.dp
                     wide -> 490.dp
                     isTablet -> 920.dp
@@ -136,9 +144,14 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
             }
             val illustrationHeight = (maxHeight * when {
                 short -> 0.20f
+                isDesktop -> 0.44f
                 isTablet -> 0.40f
                 else -> 0.32f
-            }).coerceIn(60.dp, if (isTablet) 400.dp else 266.dp)
+            }).coerceIn(60.dp, when {
+                isDesktop -> 420.dp
+                isTablet -> 400.dp
+                else -> 266.dp
+            })
             if (wide) {
                 Row(card.fillMaxHeight(0.94f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     LuziaIllustration(Modifier.weight(1.12f).fillMaxHeight())

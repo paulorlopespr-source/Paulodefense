@@ -21,7 +21,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -62,6 +66,7 @@ import com.example.game.GamePhase
 import com.example.game.GameState
 import com.example.game.GridPos
 import com.example.game.NoticeKind
+import com.example.game.Pathfinder
 import com.example.game.TileSelection
 import com.example.game.Tower
 import com.example.game.TowerUpgrade
@@ -99,6 +104,22 @@ internal fun BoardSection(
     val currentOnTileTapped by rememberUpdatedState(onTileTapped)
     val textMeasurer = rememberTextMeasurer()
     val raiderAtlas = ImageBitmap.imageResource(R.drawable.saqueadores_atlas)
+    var hoveredTile by remember { mutableStateOf<GridPos?>(null) }
+    val hoverBlockPreview = remember(hoveredTile, state.placedBlocks, state.activePath, state.phase, placementTool, config) {
+        val pos = hoveredTile
+        if (pos == null || state.phase != GamePhase.PLANNING || placementTool != PlacementTool.BLOCK) {
+            null
+        } else if (pos == config.entry || pos == config.core || pos in config.towerSlots || pos in state.placedBlocks) {
+            null
+        } else {
+            Pathfinder.previewBlockPlacement(
+                pos = pos,
+                currentBlocks = state.placedBlocks,
+                currentPath = state.activePath,
+                config = config,
+            )
+        }
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "board_pulse")
     val animPhase by infiniteTransition.animateFloat(
@@ -143,6 +164,26 @@ internal fun BoardSection(
                     .testTag("game_board")
                     .semantics {
                         contentDescription = "Tabuleiro quadriculado ${config.cols} por ${config.rows}, rota com ${state.pathSteps} passos."
+                    }
+                    .pointerInput(config.cols, config.rows) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                when (event.type) {
+                                    PointerEventType.Move, PointerEventType.Enter -> {
+                                        val pos = event.changes.firstOrNull()?.position
+                                        hoveredTile = pos?.let {
+                                            boardTileAt(
+                                                it.x, it.y, size.width.toFloat(), size.height.toFloat(),
+                                                config.cols, config.rows,
+                                            )
+                                        }
+                                    }
+                                    PointerEventType.Exit -> hoveredTile = null
+                                    else -> Unit
+                                }
+                            }
+                        }
                     }
                     .pointerInput(config.cols, config.rows, state.phase) {
                         detectTapGestures { offset ->
@@ -230,6 +271,59 @@ internal fun BoardSection(
                 // 6. Bloco de prévia (válido em ciano, inválido em vermelho com X)
                 if (selection is TileSelection.BlockPreview) {
                     drawPreviewBlock(selection.preview.pos, selection.preview.isValid, cellW, cellH)
+                }
+
+                // 6b. Prévia de mouse hover para PC (rota, alcance de torre ou mira sutil)
+                val hTile = hoveredTile
+                if (hTile != null) {
+                    val alreadySelectedPreview = selection is TileSelection.BlockPreview && selection.preview.pos == hTile
+                    val alreadySelectedSlot = selection is TileSelection.TowerSlot && selection.pos == hTile
+                    if (!alreadySelectedPreview && hoverBlockPreview != null) {
+                        if (hoverBlockPreview.isValid && hoverBlockPreview.previewPath.size >= 2) {
+                            drawPathRibbon(
+                                path = hoverBlockPreview.previewPath,
+                                cellW = cellW,
+                                cellH = cellH,
+                                color = CyanAccent.copy(alpha = 0.52f),
+                                animPhase = animPhase,
+                                isPreview = true,
+                            )
+                        }
+                        drawPreviewBlock(hTile, hoverBlockPreview.isValid, cellW, cellH)
+                    } else if (
+                        !alreadySelectedSlot &&
+                        state.phase == GamePhase.PLANNING &&
+                        placementTool == PlacementTool.TOWER &&
+                        (hTile in config.towerSlots || hTile in state.placedBlocks) &&
+                        state.towers.none { it.pos == hTile }
+                    ) {
+                        val center = cellCenter(hTile, cellW, cellH)
+                        val accent = towerColor(null, isEmpty = false, type = chosenTower)
+                        val range = config.towerConfig(chosenTower).rangeCells
+                        val rx = range * cellW
+                        val ry = range * cellH
+                        val corner = Offset(center.x - rx, center.y - ry)
+                        val area = Size(rx * 2f, ry * 2f)
+                        drawOval(color = accent.copy(alpha = 0.10f), topLeft = corner, size = area)
+                        drawOval(
+                            color = accent.copy(alpha = 0.65f),
+                            topLeft = corner,
+                            size = area,
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), animPhase * 18f),
+                            ),
+                        )
+                    }
+                    // Destaque de mira sob o cursor do mouse
+                    val pad = 2.dp.toPx()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.34f),
+                        topLeft = Offset(hTile.col * cellW + pad, hTile.row * cellH + pad),
+                        size = Size(cellW - pad * 2f, cellH - pad * 2f),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                        style = Stroke(width = 1.5.dp.toPx()),
+                    )
                 }
 
                 // 7. Entrada e Núcleo (com anel de Reforço se disponível)
