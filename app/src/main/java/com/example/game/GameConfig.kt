@@ -22,7 +22,7 @@ data class UpgradeConfig(
     val costCoins: Int,
 )
 
-enum class EnemyKind { RAIDER, RUNNER, ARMORED, ROBOT, MECHA, MID_BOSS, BOSS }
+enum class EnemyKind { RAIDER, RUNNER, ARMORED, ROBOT, MECHA, MID_BOSS, BOSS, BATEDOR, CAPANGA, VETERANO }
 
 data class CampaignPosition(val stage: Int, val wave: Int, val waveCount: Int) {
     val isLastWave: Boolean get() = wave == waveCount
@@ -289,9 +289,12 @@ data class GameConfig(
         )
 
         val DEFAULT_WAVES: List<WaveConfig> = buildList {
-            addAll(LEGACY_WAVES.take(4))
+            add(LEGACY_WAVES[0].copy(enemyKinds = List(4) { EnemyKind.BATEDOR }))
+            add(LEGACY_WAVES[1].copy(enemyKinds = listOf(EnemyKind.BATEDOR, EnemyKind.RAIDER, EnemyKind.BATEDOR, EnemyKind.RAIDER, EnemyKind.BATEDOR)))
+            add(LEGACY_WAVES[2].copy(enemyKinds = listOf(EnemyKind.BATEDOR, EnemyKind.RAIDER, EnemyKind.CAPANGA, EnemyKind.BATEDOR, EnemyKind.RAIDER, EnemyKind.RUNNER)))
+            add(LEGACY_WAVES[3].copy(enemyKinds = listOf(EnemyKind.BATEDOR, EnemyKind.RAIDER, EnemyKind.CAPANGA, EnemyKind.RUNNER, EnemyKind.RAIDER, EnemyKind.BATEDOR, EnemyKind.VETERANO)))
             add(LEGACY_WAVES[4].copy(enemyCount = 7,
-                enemyKinds = List(6) { EnemyKind.RAIDER } + EnemyKind.BOSS))
+                enemyKinds = listOf(EnemyKind.BATEDOR, EnemyKind.RAIDER, EnemyKind.CAPANGA, EnemyKind.RUNNER, EnemyKind.VETERANO, EnemyKind.BATEDOR, EnemyKind.BOSS)))
             for (stage in 2..10) for (wave in 1..10) {
                 val globalWave = size + 1
                 val count = if(globalWave<=30) (7 + wave / 2 + (stage - 2) / 2).coerceAtMost(16)
@@ -302,11 +305,15 @@ data class GameConfig(
                     when {
                         i == count - 1 && wave == 10 -> EnemyKind.BOSS
                         i == count - 1 && wave == 6 -> EnemyKind.MID_BOSS
+                        stage >= 5 && i == 0 -> EnemyKind.VETERANO
                         stage >= 4 && (i + stage + wave) % (if(stage>=7)4 else 7) == 0 -> EnemyKind.MECHA
                         stage >= 3 && (i + stage + wave) % (if(stage>=5)3 else 4) == 0 -> EnemyKind.ROBOT
                         stage >= 3 && (stage > 3 || wave >= 5) && i % 5 == 0 -> EnemyKind.ARMORED
                         stage >= 3 && (i + wave) % 3 == 0 -> EnemyKind.RUNNER
                         stage == 2 && (i + wave) % 5 == 0 -> EnemyKind.RUNNER
+                        (i + stage + wave) % 7 == 0 -> EnemyKind.VETERANO
+                        (i + wave) % 4 == 0 -> EnemyKind.CAPANGA
+                        (i + wave) % 2 == 0 -> EnemyKind.BATEDOR
                         else -> EnemyKind.RAIDER
                     }
                 }

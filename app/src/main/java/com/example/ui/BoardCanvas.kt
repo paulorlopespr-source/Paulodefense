@@ -30,6 +30,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.example.R
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -92,6 +98,7 @@ internal fun BoardSection(
     val haptic = LocalHapticFeedback.current
     val currentOnTileTapped by rememberUpdatedState(onTileTapped)
     val textMeasurer = rememberTextMeasurer()
+    val raiderAtlas = ImageBitmap.imageResource(R.drawable.saqueadores_atlas)
 
     val infiniteTransition = rememberInfiniteTransition(label = "board_pulse")
     val animPhase by infiniteTransition.animateFloat(
@@ -263,10 +270,33 @@ internal fun BoardSection(
                     val (ec, er) = GameEngine.positionAlongPath(state.activePath, enemy.pathProgress)
                     val cx = (ec + 0.5f) * cellW
                     val cy = (er + 0.5f) * cellH
-                    val boxSize = cell * if (enemy.kind == com.example.game.EnemyKind.BOSS) 0.68f else if (enemy.kind == com.example.game.EnemyKind.MID_BOSS) 0.56f else 0.44f
+                    val boxSize = cell * if (enemy.kind == com.example.game.EnemyKind.BOSS) 0.68f else if (enemy.kind == com.example.game.EnemyKind.MID_BOSS) 0.56f else 0.54f
                     val hpFrac = (enemy.hp / enemy.maxHp).coerceIn(0f, 1f)
 
-                    drawRaider(Offset(cx, cy), boxSize, enemy.id, enemy.hitFlashSec > 0f, (state.elapsedTimeSec % 1f), enemy.kind)
+                    val forward = GameEngine.positionAlongPath(state.activePath, enemy.pathProgress + 0.10f)
+                    val backward = GameEngine.positionAlongPath(state.activePath, (enemy.pathProgress - 0.10f).coerceAtLeast(0f))
+                    val facing = if (forward.first < ec || backward.first > ec) -1f else 1f
+                    val spriteCol = when(enemy.kind) {
+                        com.example.game.EnemyKind.BATEDOR -> 0
+                        com.example.game.EnemyKind.RAIDER -> 1
+                        com.example.game.EnemyKind.CAPANGA -> 2
+                        com.example.game.EnemyKind.RUNNER -> 3
+                        com.example.game.EnemyKind.VETERANO -> 4
+                        else -> -1
+                    }
+                    if(spriteCol >= 0) {
+                        val frame = ((state.elapsedTimeSec * 5f + enemy.pathProgress * 2f).toInt() % 2)
+                        val spriteHeight = (boxSize*1.52f).toInt().coerceAtLeast(1)
+                        val spriteWidth = (spriteHeight*96/112).coerceAtLeast(1)
+                        val center = Offset(cx,cy)
+                        drawOval(Color(0xFF6A5032).copy(alpha=.36f),Offset(cx-spriteWidth*.36f,cy+spriteHeight*.35f),Size(spriteWidth*.72f,spriteHeight*.13f))
+                        scale(scaleX=facing, scaleY=1f, pivot=center) {
+                            drawImage(raiderAtlas, srcOffset=IntOffset(spriteCol*96,frame*112), srcSize=IntSize(96,112),
+                                dstOffset=IntOffset((cx-spriteWidth/2f).toInt(),(cy-spriteHeight*.55f).toInt()),
+                                dstSize=IntSize(spriteWidth,spriteHeight),
+                                alpha=if(enemy.hitFlashSec>0f) .72f else 1f)
+                        }
+                    } else drawRaider(Offset(cx, cy), boxSize, enemy.id, enemy.hitFlashSec > 0f, (state.elapsedTimeSec % 1f), enemy.kind, facing)
 
                     if (state.waveNumber >= 20 && enemy.kind in setOf(com.example.game.EnemyKind.ARMORED,com.example.game.EnemyKind.ROBOT,com.example.game.EnemyKind.MECHA)) {
                         drawCircle(Color(0xFFFFD37A),boxSize*.60f,Offset(cx,cy),style=Stroke(1.5.dp.toPx()))
@@ -301,7 +331,7 @@ internal fun BoardSection(
                     val barW = cell * 0.56f
                     val barH = 4.dp.toPx()
                     val barLeft = cx - barW / 2f
-                    val barTop = cy - boxSize / 2f - barH - 4.dp.toPx()
+                    val barTop = cy - boxSize * .91f - barH - 2.dp.toPx()
                     drawRoundRect(
                         color = Slate950.copy(alpha = 0.85f),
                         topLeft = Offset(barLeft, barTop),
@@ -723,7 +753,7 @@ private fun DrawScope.drawEntryAndCore(
     drawCistern(coreCenter, cell)
 }
 
-private fun DrawScope.drawTower(
+internal fun DrawScope.drawTower(
     tower: Tower,
     isSelected: Boolean,
     cellW: Float,

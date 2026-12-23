@@ -290,7 +290,10 @@ object GameEngine {
         (1..waveConfig.enemyCount).map { index ->
             val kind = waveConfig.enemyKinds.getOrElse(index - 1) { EnemyKind.RAIDER }
             val hpFactor = when (kind) {
+                EnemyKind.BATEDOR -> if (waveConfig.waveNumber == 1) 1f else 0.92f
                 EnemyKind.RUNNER -> 0.72f
+                EnemyKind.CAPANGA -> 1.20f
+                EnemyKind.VETERANO -> 1.35f
                 EnemyKind.ARMORED, EnemyKind.ROBOT -> 1.45f
                 EnemyKind.MECHA -> 1.8f
                 EnemyKind.MID_BOSS -> 2.5f
@@ -299,6 +302,8 @@ object GameEngine {
             }
             val speedFactor = when (kind) {
                 EnemyKind.RUNNER -> 1.32f
+                EnemyKind.CAPANGA -> 0.90f
+                EnemyKind.VETERANO -> 0.82f
                 EnemyKind.ARMORED, EnemyKind.ROBOT -> 0.80f
                 EnemyKind.MECHA -> 0.68f
                 EnemyKind.MID_BOSS -> 0.75f

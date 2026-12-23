@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,10 @@ import androidx.compose.material.icons.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -72,7 +77,7 @@ internal fun FieldHud(
     onOpenStory: () -> Unit,
     onRestart: () -> Unit,
 ) {
-    Surface(color = Slate850, shape = MaterialTheme.shapes.medium) {
+    Surface(color = Color(0xFF493126), shape = MaterialTheme.shapes.medium) {
         Row(
             Modifier.fillMaxWidth().padding(start = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -139,18 +144,15 @@ internal fun FieldControls(
     val selectedTower = state.towers.firstOrNull { it.pos == slot }
     val placePreview = tool == PlacementTool.BLOCK && preview != null && preview.isValid
     val buyPreview = tool == PlacementTool.TOWER && slot != null && selectedTower == null
-    Surface(color = Slate850, shape = MaterialTheme.shapes.medium) {
+    Surface(color = Color(0xFF493126), shape = MaterialTheme.shapes.medium) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val oneLine = maxWidth >= 820.dp
+            val oneLine = maxWidth >= 1150.dp
             Column(
                 Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 1.dp)
                     .testTag("field_tool_strip"),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                if (state.waveNumber > 30) {
-                    Text("Blindagem crescente · arsenal avançado ainda em desenvolvimento", color = AmberLight,
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                
                 if (state.phase == GamePhase.WAVE_RUNNING) {
                     ArsenalStrip(
                         modifier = Modifier.fillMaxWidth(), state = state, config = config,
@@ -176,7 +178,7 @@ internal fun FieldControls(
                         SpeedButton(state.isFastSpeed, onSpeed)
                         Spacer(Modifier.width(5.dp))
                         TextButton(onClick = onRetry, modifier = Modifier.testTag("retry_wave_button"),
-                            contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Repetir") }
+                            contentPadding = PaddingValues(horizontal = 8.dp)) { Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp)); Text("Repetir") }
                     }
                 } else if (state.phase == GamePhase.PLANNING) {
                     // The old initial text described tap-first placement; keep actual engine errors/results.
@@ -276,6 +278,7 @@ private fun WeaponInfo(state: GameState, config: GameConfig, tower: com.example.
             val locked = state.phase != GamePhase.PLANNING || tower.lastLevelWave == state.waveNumber
             TextButton(onClick = { onLevel(tower.pos) }, enabled = !locked && state.coins >= next,
                 modifier = Modifier.testTag(when(type){TowerType.BASIC->"parabelo_level_button";TowerType.IMPACT->"solar_level_button";TowerType.WATCH->"costureira_level_button";TowerType.BOITATA->"boitata_level_button";TowerType.CAIPORA->"caipora_level_button";TowerType.CARCARA->"carcara_level_button";TowerType.IMPIEDOSO->"impiedoso_level_button"}), contentPadding = PaddingValues(horizontal=4.dp)) {
+                Icon(Icons.Rounded.KeyboardArrowUp,contentDescription=null,modifier=Modifier.size(16.dp))
                 Text(if (locked) "Próxima onda" else if(type==TowerType.IMPIEDOSO) "N${level+1} · $next moedas · Dano ${nextStats.damage.toInt()} · Área ${interval(config.impiedosoArea(level+1))}" else if(type==TowerType.CARCARA) "N${level+1} · $next moedas · ${config.carcaraMarkCount(level+1)} alvos · ${config.carcaraCritChance(level+1)}%" else if(type==TowerType.CAIPORA) "N${level+1} · $next moedas · ${config.caiporaWeakening(level+1)}% · Área ${interval(nextStats.rangeCells)}" else if(type==TowerType.BOITATA) "N${level+1} · $next moedas · Área ${interval(nextStats.rangeCells)}" else "N${level+1} · $next moedas · +${(nextStats.damage-stats.damage).toInt()} dano · ${interval(nextStats.fireIntervalSec)}s", maxLines=2)
             }
         } else if (tower != null && level == 4) Text("MÁX.", color = MintShield, style = MaterialTheme.typography.labelMedium)
@@ -287,6 +290,8 @@ private fun WeaponInfo(state: GameState, config: GameConfig, tower: com.example.
 private fun SpeedButton(fast: Boolean, onSpeed: () -> Unit) {
     OutlinedButton(onClick = onSpeed, modifier = Modifier.testTag("speed_toggle_button"),
         contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Icon(Icons.Rounded.FastForward, contentDescription = "Velocidade", modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(3.dp))
         Text(if (fast) "2×" else "1×")
     }
 }
@@ -324,7 +329,10 @@ private fun FieldButton(label: String, tag: String, color: Color, enabled: Boole
         modifier = Modifier.heightIn(min = 48.dp).testTag(tag),
         contentPadding = PaddingValues(horizontal = 10.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Slate950),
-    ) { Text(label, maxLines = 1) }
+    ) {
+        Icon(if(tag=="start_wave_button") Icons.Rounded.PlayArrow else Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(4.dp)); Text(label, maxLines = 1)
+    }
 }
 
 @Composable
@@ -355,10 +363,10 @@ private fun ArsenalStrip(
             TowerType.WATCH->Icons.Rounded.MyLocation;TowerType.BOITATA->Icons.Rounded.FlashOn
             TowerType.CAIPORA->Icons.Rounded.Shield;TowerType.CARCARA->Icons.Rounded.MyLocation;TowerType.IMPIEDOSO->Icons.Rounded.FlashOn
         }
-        ArsenalTile(modifier=Modifier.weight(1f),name=spec.label,detail=if(config.towerUnlocked(type,state.waveNumber)) "${spec.costCoins} moedas" else "Onda 30",icon=icon,
+        ArsenalTile(modifier=Modifier.weight(1f),name=if (type==TowerType.IMPACT) "Papo Solar" else spec.label,detail=if(config.towerUnlocked(type,state.waveNumber)) "${spec.costCoins} moedas" else "Onda 30",icon=icon,
             selected=tool==PlacementTool.TOWER&&chosenTower==type,
             enabled=editable&&config.towerUnlocked(type,state.waveNumber)&&(state.coins>=spec.costCoins||(tool==PlacementTool.TOWER&&chosenTower==type)),
-            tag="tool_tower_${type.name.lowercase()}",onClick={onSelectTower(type)})
+            tag="tool_tower_${type.name.lowercase()}",onClick={onSelectTower(type)},towerType=type)
     }
     val history: @Composable RowScope.() -> Unit = {
         IconButton(onClick=onUndo,enabled=editable&&state.canUndo,modifier=Modifier.testTag("undo_button")){
@@ -366,11 +374,11 @@ private fun ArsenalStrip(
         }
         if(editable&&state.checkpoint?.waveNumber==state.waveNumber){
             TextButton(onClick=onRetry,modifier=Modifier.testTag("retry_wave_button"),
-                contentPadding=PaddingValues(horizontal=4.dp)){Text("Repetir")}
+                contentPadding=PaddingValues(horizontal=4.dp)){Icon(Icons.Rounded.Refresh,contentDescription=null,modifier=Modifier.size(16.dp));Text("Repetir")}
         }
     }
     BoxWithConstraints(modifier.testTag("arsenal_strip")) {
-        if(maxWidth>=1000.dp){
+        if(maxWidth>=690.dp){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){
                 blockTile();TowerType.entries.forEach{towerTile(it)};history()
             }
@@ -397,15 +405,18 @@ private fun ArsenalTile(
     enabled: Boolean,
     tag: String,
     onClick: () -> Unit,
+    towerType: TowerType? = null,
 ) {
     FilterChip(
         selected = selected,
         enabled = enabled,
         onClick = onClick,
-        modifier = modifier.heightIn(min = 49.dp).testTag(tag),
+        modifier = modifier.heightIn(min = 45.dp).testTag(tag),
         label = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp))
+                if(towerType != null) {
+                    Canvas(Modifier.size(23.dp)) { drawTower(com.example.game.Tower("icon",GridPos(0,0),type=towerType),false,size.width,size.height) }
+                } else Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
                 Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(detail, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

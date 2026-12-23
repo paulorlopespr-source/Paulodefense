@@ -21,7 +21,7 @@ internal fun DrawScope.drawCaatingaTerrain(cell: Float, stage: Int = 1) {
         2 -> listOf(Color(0xFFCDBA91),Color(0xFFC3A77E),Color(0xFFB7AE8C))
         3 -> listOf(Color(0xFFAEA998),Color(0xFF9C967F),Color(0xFFC8BDA1))
         0 -> listOf(Color(0xFFD4C39C),Color(0xFFA78F73),Color(0xFFB7A77D))
-        else -> listOf(Color(0xFFC1B48E),Color(0xFFA3987D),Color(0xFFCCB785))
+        else -> listOf(Color(0xFFE5CA9B),Color(0xFFD5B68C),Color(0xFFE4CBAC))
     }
     drawRect(Brush.verticalGradient(palette))
     val tile = cell.coerceAtLeast(1f)
@@ -93,45 +93,77 @@ internal fun DrawScope.drawCistern(at: Offset, cell: Float) {
         at + Offset(cell * 0.11f, -cell * 0.11f), strokeWidth = cell * 0.026f, cap = StrokeCap.Round)
 }
 
-/** Three appearances, assigned by spawn ordinal so retry keeps the same lineup. */
-internal fun DrawScope.drawRaider(at: Offset, span: Float, id: String, flash: Boolean, phase: Float, kind: com.example.game.EnemyKind = com.example.game.EnemyKind.RAIDER) {
-    val variant = ((id.substringAfterLast("_e").toIntOrNull() ?: 1) - 1).mod(3)
-    val sway = kotlin.math.sin((phase * 2 * Math.PI) + variant).toFloat() * span * 0.045f
-    val body = at + Offset(0f, sway)
-    val coat = if (flash) Color.White else when (kind) {
-        com.example.game.EnemyKind.RUNNER -> Color(0xFF5B8B6C)
-        com.example.game.EnemyKind.ARMORED -> Color(0xFF778793)
-        com.example.game.EnemyKind.ROBOT, com.example.game.EnemyKind.MECHA -> Color(0xFF7696A1)
-        com.example.game.EnemyKind.MID_BOSS -> Color(0xFF8750AB)
-        com.example.game.EnemyKind.BOSS -> Color(0xFFAC792B)
-        else -> listOf(Color(0xFFA65145), Color(0xFF856357), Color(0xFF583D66))[variant]
+/** Original full-body, game-sized vector adaptation of the approved raider lineup. */
+internal fun DrawScope.drawRaider(at: Offset, span: Float, id: String, flash: Boolean, phase: Float, kind: com.example.game.EnemyKind = com.example.game.EnemyKind.RAIDER, facing: Float = 1f) {
+    val k = kind
+    val robot = k == com.example.game.EnemyKind.ROBOT || k == com.example.game.EnemyKind.MECHA
+    val veteran = k in setOf(com.example.game.EnemyKind.VETERANO, com.example.game.EnemyKind.MID_BOSS, com.example.game.EnemyKind.BOSS)
+    val heavy = k in setOf(com.example.game.EnemyKind.CAPANGA, com.example.game.EnemyKind.ARMORED)
+    val runner = k == com.example.game.EnemyKind.RUNNER
+    val scarf = when(k) {
+        com.example.game.EnemyKind.BATEDOR -> Color(0xFFB94732)
+        com.example.game.EnemyKind.RUNNER -> Color(0xFF47B8B5)
+        com.example.game.EnemyKind.CAPANGA -> Color(0xFFAD593F)
+        com.example.game.EnemyKind.VETERANO, com.example.game.EnemyKind.BOSS, com.example.game.EnemyKind.MID_BOSS -> Color(0xFFF2DCAC)
+        else -> Color(0xFF394D76)
     }
-    drawOval(shadow.copy(alpha = 0.52f), at + Offset(-span * 0.52f, span * 0.19f), Size(span * 1.04f, span * 0.34f))
-    drawOval(Color(0xFF3B2926), body + Offset(-span * 0.57f, -span * 0.18f), Size(span * 1.14f, span * 0.62f))
-    drawOval(coat, body + Offset(-span * 0.50f, -span * 0.13f), Size(span, span * 0.49f))
-    val trim = when (variant) {
-        0 -> Color(0xFFFFC263)
-        1 -> Color(0xFFD2BDA3)
-        else -> Color(0xFF78D6E6)
+    val ink = Color(0xFF382C25)
+    val skin = Color(0xFFC7864D)
+    val shirt = if (flash) Color(0xFFFFEED5) else when {
+        veteran -> Color(0xFFCA8841)
+        heavy -> Color(0xFF777847)
+        runner || k == com.example.game.EnemyKind.BATEDOR -> Color(0xFFE4C38F)
+        else -> Color(0xFF765449)
     }
-    if (variant == 1) {
-        drawRoundRect(trim, body + Offset(-span * 0.42f, span * 0.13f),
-            Size(span * 0.24f, span * 0.13f), CornerRadius(span * 0.035f))
-        drawRoundRect(trim, body + Offset(span * 0.18f, span * 0.13f),
-            Size(span * 0.24f, span * 0.13f), CornerRadius(span * 0.035f))
+    val t = kotlin.math.sin(phase * 2 * Math.PI + (id.substringAfterLast("_e").toIntOrNull() ?: 0)).toFloat()
+    val origin = at + Offset(0f, -kotlin.math.abs(t)*span*.045f)
+    fun xy(x:Float,y:Float) = origin + Offset(x*span*facing,y*span)
+    fun oval(c:Color,x:Float,y:Float,w:Float,h:Float) = drawOval(c, xy(x,y)-Offset(w*span/2,h*span/2),Size(w*span,h*span))
+    fun line(c:Color,x:Float,y:Float,x2:Float,y2:Float,w:Float) = drawLine(c,xy(x,y),xy(x2,y2),strokeWidth=w*span,cap=StrokeCap.Round)
+    fun limb(c:Color,x:Float,y:Float,x2:Float,y2:Float,w:Float) { line(ink,x,y,x2,y2,w+.065f);line(c,x,y,x2,y2,w) }
+    fun poly(c:Color,vararg points:Float) {
+        val path=Path().apply { moveTo(xy(points[0],points[1]).x,xy(points[0],points[1]).y); for(i in 2 until points.size step 2)lineTo(xy(points[i],points[i+1]).x,xy(points[i],points[i+1]).y);close() }
+        drawPath(path,c);drawPath(path,ink,style=Stroke(span*.025f))
     }
-    if (kind == com.example.game.EnemyKind.ROBOT || kind == com.example.game.EnemyKind.MECHA) {
-        drawRoundRect(Color(0xFF344B50), body + Offset(-span*0.33f,-span*0.47f),
-            Size(span*0.66f,span*0.62f), CornerRadius(span*0.08f))
-        drawRoundRect(coat, body + Offset(-span*0.26f,-span*0.40f),
-            Size(span*0.52f,span*0.48f), CornerRadius(span*0.05f))
-        drawLine(Color(0xFFFF765C), body + Offset(-span*0.17f,-span*0.20f),
-            body + Offset(span*0.17f,-span*0.20f), strokeWidth=span*0.08f, cap=StrokeCap.Round)
+    drawOval(shadow.copy(alpha=.50f),at+Offset(-span*.54f,span*.56f),Size(span*1.08f,span*.22f))
+    if(robot){
+        val metal=if(flash)Color.White else Color(0xFF7696A1)
+        limb(metal,-.16f,.22f,-.12f+t*.16f,.56f,.17f)
+        limb(metal,.16f,.22f,.12f-t*.16f,.56f,.17f)
+        oval(ink,0f,-.08f,.88f,.69f);oval(metal,0f,-.08f,.77f,.59f)
+        oval(ink,0f,-.49f,.61f,.43f);oval(metal,0f,-.49f,.51f,.35f)
+        line(Color(0xFFFF765C),-.17f,-.48f,.17f,-.48f,.07f)
         return
     }
-    drawCircle(Color(0xFF3B2926), span * 0.36f, body + Offset(0f, -span * 0.17f))
-    drawCircle(if (variant == 2) coat else Color(0xFFD7AD7E), span * 0.29f, body + Offset(0f, -span * 0.17f))
-    drawLine(trim, body + Offset(-span * 0.19f, if (variant == 2) -span * 0.19f else -span * 0.11f),
-        body + Offset(span * 0.19f, if (variant == 2) -span * 0.19f else -span * 0.11f),
-        strokeWidth = span * 0.095f, cap = StrokeCap.Round)
+    val pants=Color(0xFF857558)
+    val stride=t*if(runner).32f else .23f
+    limb(pants,-.13f,.18f,-.19f+stride,.47f,.19f)
+    limb(Color(0xFF876342),-.19f+stride,.47f,-.13f+stride,.59f,.14f)
+    limb(pants,.11f,.18f,.16f-stride,.47f,.20f)
+    limb(Color(0xFF9A7047),.16f-stride,.47f,.23f-stride,.59f,.15f)
+    oval(ink,-.08f+stride,.61f,.28f,.12f);oval(ink,.28f-stride,.61f,.28f,.12f)
+    oval(ink,-.28f,-.05f,.41f,.66f);oval(Color(0xFF9C7048),-.28f,-.05f,.34f,.58f)
+    val wide=if(heavy||veteran).35f else .25f
+    poly(shirt,-wide,-.29f,wide,-.27f,wide+.03f,.28f,-wide-.04f,.30f)
+    if(veteran)poly(shirt,-.32f,-.24f,.28f,-.23f,.36f,.44f,.05f,.33f,-.26f,.44f)
+    line(Color(0xFF5A4937),-.24f,.16f,.26f,.16f,.09f)
+    line(Color(0xFFB78E56),-.22f,-.25f,.20f,.14f,.07f)
+    oval(Color(0xFFD0A260),-.19f,.20f,.17f,.20f)
+    limb(shirt,.19f,-.22f,.37f-stride*.45f,.02f,.16f)
+    limb(skin,.37f-stride*.45f,.02f,.23f-stride*.7f,.18f,.11f)
+    poly(scarf,-.12f,-.39f,-.43f,-.42f-t*.06f,-.62f,-.26f,-.33f,-.29f,.22f,-.28f,.23f,-.40f)
+    oval(ink,.075f,-.50f,.50f,.46f)
+    oval(skin,.11f,-.49f,.42f,.40f)
+    oval(ink,.035f,-.64f,.46f,.23f)
+    line(scarf,-.15f,-.63f,.25f,-.60f,.085f)
+    oval(skin,.30f,-.49f,.13f,.10f)
+    oval(ink,.23f,-.52f,.055f,.055f)
+    line(ink,.19f,-.42f,.28f,-.42f,.025f)
+    if(heavy)poly(Color(0xFFCEB482),-.17f,-.65f,.31f,-.62f,.19f,-.77f,-.10f,-.75f)
+    if(veteran){
+        oval(ink,.06f,-.69f,.82f,.26f)
+        oval(Color(0xFF8C4E2E),.06f,-.72f,.75f,.28f)
+        oval(Color(0xFFF0BA53),.06f,-.75f,.10f,.10f)
+        oval(Color(0xFFD1C1A8),.12f,-.37f,.26f,.17f)
+    }
 }
