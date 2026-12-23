@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,9 +44,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -78,7 +81,11 @@ Mas Luzia faz promessa:
 )
 
 @Composable
-internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
+internal fun StoryPrologue(
+    onClose: () -> Unit,
+    beat: StoryBeat? = null,
+    densityOverride: Density? = null,
+) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     val isIntro = beat == null
     val title = beat?.title ?: "A primeira gota"
@@ -101,7 +108,9 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val currentDensity = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides (densityOverride ?: currentDensity)) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val isDesktop = maxWidth >= 1024.dp && maxHeight >= 560.dp
             val isTablet = maxWidth >= 840.dp || (maxWidth >= 600.dp && maxHeight >= 800.dp)
             val wide = shouldSplitStory(maxWidth.value, maxHeight.value)
@@ -162,6 +171,7 @@ internal fun StoryPrologue(onClose: () -> Unit, beat: StoryBeat? = null) {
                     LuziaIllustration(Modifier.fillMaxWidth().height(illustrationHeight))
                     paper(Modifier.weight(1f).fillMaxWidth())
                 }
+            }
             }
         }
     }
